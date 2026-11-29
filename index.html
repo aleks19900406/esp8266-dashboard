@@ -152,6 +152,14 @@
     <div class="hint" id="pwMsg">Baterija: ESP spi in pošlje temperaturo ob spremembi 0,2 &deg;C ali vsakih 10 min. Napajalnik: ESP je stalno vklopljen in temperaturo pošilja vsaki 2 s.</div>
   </div>
 
+  <h2>WiFi</h2>
+  <div class="card">
+    <div class="btns" style="margin-top:0">
+      <button class="btn ghost" onclick="wifiPortal()">Spremeni WiFi omrežje</button>
+    </div>
+    <div class="hint" id="wifiMsg">ESP odpre omrežje <b>ESP-Temperatura</b> (geslo <b>temperatura</b>) za 5 min. Poveži se nanj s telefonom ali računalnikom, odpri <b>192.168.4.1</b> in izberi omrežje. Ukaz se izvede ob naslednjem zbujanju (do 10 min).</div>
+  </div>
+
   <h2>Podatki</h2>
   <div class="card">
     <div class="btns" style="margin-top:0">
@@ -460,6 +468,8 @@
       ? " Prehod se izvede ob naslednjem zbujanju ESP-ja (do 10 min)."
       : " Prehod se izvede v nekaj sekundah.";
   }
+
+  function wifiPortal() { sendCmd("portal"); $("wifiMsg").textContent = "Ukaz poslan. Ko se ESP zbudi (do 10 min), poišči omrežje ESP-Temperatura (geslo: temperatura) in odpri 192.168.4.1."; }
 
   // ---------- ponastavitve podatkov ----------
   function sendCmd(cmd) { c.publish(ID + "/cmd", cmd, { retain: true }); }
