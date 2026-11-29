@@ -152,6 +152,16 @@
     <div class="hint" id="pwMsg">Baterija: ESP spi in pošlje temperaturo ob spremembi 0,2 &deg;C ali vsakih 10 min. Napajalnik: ESP je stalno vklopljen in temperaturo pošilja vsaki 2 s.</div>
   </div>
 
+  <h2>Kalibracija senzorja</h2>
+  <div class="card">
+    <div class="btns" style="margin-top:0;align-items:center">
+      <span>Popravek (&deg;C):</span>
+      <input id="calIn" type="number" step="0.1" value="0" style="width:90px;padding:8px;font-size:16px">
+      <button class="btn" onclick="setCal()">Shrani</button>
+    </div>
+    <div class="hint" id="calMsg">Popravek se prišteje meritvi. Če senzor kaže 3 &deg;C preveč, vpiši <b>-3</b>. Uporabi se ob naslednjem zbujanju ESP-ja (do 10 min).</div>
+  </div>
+
   <h2>WiFi</h2>
   <div class="card">
     <div class="btns" style="margin-top:0">
@@ -203,7 +213,7 @@
   // ---------- MQTT ----------
   const c = mqtt.connect("wss://broker.hivemq.com:8884/mqtt");
   c.on("connect", () => {
-    c.subscribe([ID + "/temperature", ID + "/seen", ID + "/stats/cur", ID + "/stats/m", ID + "/stats/h", ID + "/alarm/state", ID + "/power"]);
+    c.subscribe([ID + "/temperature", ID + "/seen", ID + "/stats/cur", ID + "/stats/m", ID + "/stats/h", ID + "/alarm/state", ID + "/power", ID + "/cal"]);
     renderStatus();
   });
   c.on("close", () => renderStatus());
@@ -217,6 +227,7 @@
       else if (t.endsWith("/stats/h")) S.h = JSON.parse(s).h;
       else if (t.endsWith("/alarm/state")) { showAlarms(s); return; }
       else if (t.endsWith("/power")) { showPower(s); return; }
+      else if (t.endsWith("/cal")) { $("calIn").value = parseFloat(s) || 0; return; }
     } catch (e) { return; }
     renderAll();
   });
@@ -467,6 +478,12 @@
     $("pwMsg").textContent += mode === "ext"
       ? " Prehod se izvede ob naslednjem zbujanju ESP-ja (do 10 min)."
       : " Prehod se izvede v nekaj sekundah.";
+  }
+
+  function setCal() {
+    const v = Math.max(-20, Math.min(20, parseFloat($("calIn").value) || 0));
+    c.publish(ID + "/cal", String(v), { retain: true });
+    $("calMsg").textContent = "Popravek " + v + " \u00b0C poslan. Uporabi se ob naslednjem zbujanju ESP-ja (do 10 min).";
   }
 
   function wifiPortal() { sendCmd("portal"); $("wifiMsg").textContent = "Ukaz poslan. Ko se ESP zbudi (do 10 min), poišči omrežje ESP-Temperatura (geslo: temperatura) in odpri 192.168.4.1."; }
