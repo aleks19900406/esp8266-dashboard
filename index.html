@@ -85,6 +85,15 @@
   .fld input { display:block; width:100%; margin-top:6px; padding:10px 12px; font-size:18px; background:var(--card2); border:1px solid var(--line); border-radius:10px; color:var(--text); }
   .btns { display:flex; gap:8px; flex-wrap:wrap; margin-top:14px; align-items:center; }
   footer { text-align:center; color:var(--mute); font-size:12px; padding:24px 0 8px; }
+  .nav { display:flex; gap:4px; margin:16px 0 4px; background:var(--card2); padding:4px; border-radius:24px; position:sticky; top:8px; z-index:20; backdrop-filter:blur(8px); }
+  .nb { flex:1; background:transparent; border:0; color:var(--mute); padding:10px 8px; border-radius:20px; cursor:pointer; font-size:14px; }
+  .nb.active { background:var(--accent); color:#04202b; font-weight:600; }
+  .pg[hidden] { display:none; }
+  details.set { margin-top:12px; }
+  details.set > summary { cursor:pointer; list-style:none; font-size:14px; text-transform:uppercase; letter-spacing:1.5px; color:var(--mute); padding:10px 4px; font-weight:600; }
+  details.set > summary::-webkit-details-marker { display:none; }
+  details.set > summary::after { content:"+"; float:right; }
+  details.set[open] > summary::after { content:"\2212"; }
 </style>
 </head>
 <body>
@@ -104,6 +113,20 @@
     <div class="wxline" id="wxLine"></div>
   </section>
 
+  <nav class="nav" id="nav">
+    <button class="nb active" data-p="pregled">Pregled</button>
+    <button class="nb" data-p="grafi">Grafi</button>
+    <button class="nb" data-p="nastavitve">Nastavitve</button>
+  </nav>
+
+  <div class="pg" id="pg-pregled">
+  <div class="grid">
+    <div class="card"><div class="k">Min danes</div><div class="v cold" id="smin">--<small> &deg;C</small></div></div>
+    <div class="card"><div class="k">Max danes</div><div class="v hot" id="smax">--<small> &deg;C</small></div></div>
+    <div class="card"><div class="k">Povprečje danes</div><div class="v" id="savg">--<small> &deg;C</small></div></div>
+  </div>
+  <div class="hint" id="cardsNote"></div>
+
   <h2>Vreme in napoved
     <span class="acts"><span class="pill" id="wxSrc">Open-Meteo</span></span>
   </h2>
@@ -118,13 +141,9 @@
     <div class="fc" id="fc"></div>
   </div>
 
-  <div class="grid">
-    <div class="card"><div class="k">Min danes</div><div class="v cold" id="smin">--<small> &deg;C</small></div></div>
-    <div class="card"><div class="k">Max danes</div><div class="v hot" id="smax">--<small> &deg;C</small></div></div>
-    <div class="card"><div class="k">Povprečje danes</div><div class="v" id="savg">--<small> &deg;C</small></div></div>
   </div>
-  <div class="hint" id="cardsNote"></div>
 
+  <div class="pg" id="pg-grafi" hidden>
   <h2>Graf temperature
     <span class="acts"><button class="btn ghost sm" onclick="chart && chart.resetZoom()">Ponastavi zoom</button></span>
   </h2>
@@ -160,23 +179,10 @@
     <tbody id="days"><tr><td colspan="7">čakam na podatke...</td></tr></tbody>
   </table>
 
-  <h2>Nastavitve analize</h2>
-  <div class="card">
-    <div class="grid" style="margin:0">
-      <label class="fld">Toplo nad (&deg;C)<input type="number" step="0.5" id="cHot"></label>
-      <label class="fld">Hladno pod (&deg;C)<input type="number" step="0.5" id="cCold"></label>
-      <label class="fld">Optimalno od (&deg;C)<input type="number" step="0.5" id="cOptLo"></label>
-      <label class="fld">Optimalno do (&deg;C)<input type="number" step="0.5" id="cOptHi"></label>
-    </div>
-    <div class="btns">
-      <button class="btn" onclick="saveCfg()">Shrani</button>
-      <button class="btn ghost" onclick="resetCfg()">Privzete vrednosti</button>
-      <span class="pill" id="cfgMsg">shranjeno v brskalniku</span>
-    </div>
   </div>
 
-  <h2>Alarmi</h2>
-  <div class="card">
+  <div class="pg" id="pg-nastavitve" hidden>
+  <details class="set" open><summary>Alarmi</summary><div class="card">
     <div class="row" style="margin-bottom:14px"><b>Obvestila na telefon (ntfy)</b><div class="switch" id="aen" onclick="this.classList.toggle('on')"></div></div>
     <div class="grid" style="margin:0">
       <label class="fld">Opozori nad (&deg;C)<input type="number" step="0.5" id="ahiIn" value="30"></label>
@@ -189,19 +195,31 @@
       <span id="asave" class="pill">čakam na ESP...</span>
     </div>
     <div class="hint">Ukaze v aplikaciji ntfy (tema aleksAlarm1990): <b>temp</b>, <b>min</b>, <b>max</b>, <b>povprečje</b>, <b>danes</b>. Odgovor pride ob naslednjem zbujanju (do 1 min).</div>
-  </div>
+  </div></details>
 
-  <h2>Napajanje</h2>
-  <div class="card">
+  <details class="set"><summary>Nastavitve analize</summary><div class="card">
+    <div class="grid" style="margin:0">
+      <label class="fld">Toplo nad (&deg;C)<input type="number" step="0.5" id="cHot"></label>
+      <label class="fld">Hladno pod (&deg;C)<input type="number" step="0.5" id="cCold"></label>
+      <label class="fld">Optimalno od (&deg;C)<input type="number" step="0.5" id="cOptLo"></label>
+      <label class="fld">Optimalno do (&deg;C)<input type="number" step="0.5" id="cOptHi"></label>
+    </div>
+    <div class="btns">
+      <button class="btn" onclick="saveCfg()">Shrani</button>
+      <button class="btn ghost" onclick="resetCfg()">Privzete vrednosti</button>
+      <span class="pill" id="cfgMsg">shranjeno v brskalniku</span>
+    </div>
+  </div></details>
+
+  <details class="set"><summary>Napajanje</summary><div class="card">
     <div class="btns" style="margin-top:0">
       <button class="btn" id="pwBat" onclick="setPower('bat')">&#128267; Baterija (varčevanje)</button>
       <button class="btn ghost" id="pwExt" onclick="setPower('ext')">&#128268; Napajalnik (stalno vklopljen)</button>
     </div>
     <div class="hint" id="pwMsg">Baterija: ESP spi in pošlje temperaturo ob spremembi 0,2 &deg;C ali vsakih 10 min. Napajalnik: ESP je stalno vklopljen in temperaturo pošilja vsaki 2 s.</div>
-  </div>
+  </div></details>
 
-  <h2>Kalibracija senzorja</h2>
-  <div class="card">
+  <details class="set"><summary>Kalibracija senzorja</summary><div class="card">
     <div class="btns" style="margin-top:0;align-items:center">
       <span>Popravek (&deg;C):</span>
       <button class="btn ghost" onclick="calStep(-0.5)">&minus;0,5</button>
@@ -210,24 +228,23 @@
       <button class="btn" onclick="setCal()">Shrani</button>
     </div>
     <div class="hint" id="calMsg">Popravek se prišteje meritvi. Če senzor kaže 3 &deg;C preveč, vpiši <b>-3</b>. Uporabi se ob naslednjem zbujanju ESP-ja (do 10 min).</div>
-  </div>
+  </div></details>
 
-  <h2>WiFi</h2>
-  <div class="card">
+  <details class="set"><summary>WiFi</summary><div class="card">
     <div class="btns" style="margin-top:0">
       <button class="btn ghost" onclick="wifiPortal()">Spremeni WiFi omrežje</button>
     </div>
     <div class="hint" id="wifiMsg">ESP odpre omrežje <b>ESP-Temperatura</b> (geslo <b>temperatura</b>) za 5 min. Poveži se nanj s telefonom ali računalnikom, odpri <b>192.168.4.1</b> in izberi omrežje. Ukaz se izvede ob naslednjem zbujanju (do 10 min).</div>
-  </div>
+  </div></details>
 
-  <h2>Podatki</h2>
-  <div class="card">
+  <details class="set"><summary>Podatki</summary><div class="card">
     <div class="btns" style="margin-top:0">
       <button class="btn ghost" onclick="resetCards()">Ponastavi min / max / povprečje</button>
       <button class="btn danger" onclick="clearHistory()">Izbriši zgodovino in graf</button>
       <button class="btn ghost" onclick="resetAll()">Ponastavi vse nastavitve</button>
     </div>
     <div class="hint" id="dataMsg">Ukaz se na ESP izvede ob naslednjem zbujanju (do 1 min), stran pa se posodobi takoj.</div>
+  </div></details>
   </div>
 
   <footer id="upd">ESP8266 &bull; MQTT</footer>
@@ -482,6 +499,15 @@
   }
   bindTabs("rangeTabs", v => { range = v; if (chart) chart.resetZoom(); renderChart(); });
   bindTabs("periodTabs", v => { period = v; renderAnalysis(); });
+  $("nav").addEventListener("click", e => {
+    const b = e.target.closest(".nb");
+    if (!b) return;
+    [...$("nav").children].forEach(x => x.classList.toggle("active", x === b));
+    document.querySelectorAll(".pg").forEach(p => p.hidden = p.id !== "pg-" + b.dataset.p);
+    localStorage.setItem("tab", b.dataset.p);
+    if (b.dataset.p === "grafi") { renderChart(); if (chart) chart.resize(); }
+  });
+  { const t = localStorage.getItem("tab"), b = t && document.querySelector('.nb[data-p="' + t + '"]'); if (b) b.click(); }
   setInterval(renderAll, 15000);
 
   // ---------- nastavitve analize ----------
