@@ -130,6 +130,7 @@
     <button class="nb active" data-p="pregled">Pregled</button>
     <button class="nb" data-p="grafi">Grafi</button>
     <button class="nb" data-p="dodatno">Dodatno</button>
+    <button class="nb" data-p="kamere">Kamere</button>
     <button class="nb" data-p="nastavitve">Nastavitve</button>
   </nav>
 
@@ -175,6 +176,15 @@
     <div id="wxProfile"></div>
     <h2>Napoved megle za cel dan</h2>
     <div id="wxFog"></div>
+  </div>
+
+  <div class="pg" id="pg-kamere" hidden>
+    <h2>Kamere in razmere</h2>
+    <div class="card">
+      <div class="row"><input id="camIn" placeholder="Kraj ali smučišče (npr. Celje, Rogla)" style="flex:1"><button class="btn" onclick="camSearch()">Išči</button></div>
+      <div id="camRes" style="margin-top:8px"></div>
+    </div>
+    <div id="camOut"></div>
   </div>
 
   <div class="pg" id="pg-grafi" hidden>
@@ -929,6 +939,60 @@
     $("placeRes").innerHTML = ""; $("placeIn").value = "";
     W.data = null; loadWeather();
   }
+
+  // ---------- kamere in razmere ----------
+  async function camSearch() {
+    const q = $("camIn").value.trim();
+    if (!q) return;
+    $("camRes").innerHTML = '<div class="hint">Iščem...</div>';
+    try {
+      const j = await (await fetch("https://geocoding-api.open-meteo.com/v1/search?count=6&language=sl&format=json&name=" + encodeURIComponent(q))).json();
+      window._cam = j.results || [];
+      $("camRes").innerHTML = window._cam.length ? window._cam.map((x, i) =>
+        '<button class="btn ghost sm" onclick="camPick(' + i + ')">' + x.name + (x.admin1 ? ", " + x.admin1 : "") + (x.country ? " (" + x.country + ")" : "") + '</button>').join("")
+        : '<div class="hint">Ni najdeno.</div>';
+      if (window._cam.length === 1) camPick(0);
+    } catch (e) { $("camRes").innerHTML = '<div class="hint">Iskanje ni uspelo.</div>'; }
+  }
+  async function camPick(i) {
+    const x = window._cam[i];
+    $("camRes").innerHTML = "";
+    $("camOut").innerHTML = '<div class="card"><div class="hint">Nalagam razmere...</div></div>';
+    const name = x.name + (x.country ? " (" + x.country + ")" : "");
+    const q = encodeURIComponent(x.name + " " + (x.country || ""));
+    const lnk = (t, u) => '<a class="btn ghost sm" target="_blank" rel="noopener" href="' + u + '">' + t + '</a> ';
+    let links = lnk("📷 Windy kamere (zemljevid)", "https://www.windy.com/-Webcams-webcams?" + x.latitude + "," + x.longitude + ",11") +
+      lnk("📷 Spletne kamere", "https://www.google.com/search?q=" + encodeURIComponent("webcam " + x.name)) +
+      lnk("🖼️ Slike kamer", "https://www.google.com/search?tbm=isch&q=" + encodeURIComponent("webcam " + x.name + " live")) +
+      lnk("🛣️ Ceste / promet", "https://www.google.com/search?q=" + encodeURIComponent("kamere promet ceste " + x.name)) +
+      lnk("⛷️ Smučišče kamere", "https://www.google.com/search?q=" + encodeURIComponent(x.name + " smučišče kamere snežne razmere")) +
+      lnk("🗺️ Zemljevid", "https://www.openstreetmap.org/?mlat=" + x.latitude + "&mlon=" + x.longitude + "#map=13/" + x.latitude + "/" + x.longitude);
+    if (x.country_code === "SI") links = lnk("🛣️ Promet.si (kamere cest)", "https://www.promet.si/sl/kamere") + lnk("🛣️ DARS kamere", "https://www.dars.si/Dokumenti/Kamere_295.aspx") + links;
+    let html = "";
+    try {
+      const u = "https://api.open-meteo.com/v1/forecast?latitude=" + x.latitude + "&longitude=" + x.longitude +
+        "&current=temperature_2m,apparent_temperature,wind_speed_10m,wind_gusts_10m,snow_depth,snowfall,weather_code,cloud_cover,visibility" +
+        "&hourly=freezing_level_height&daily=snowfall_sum,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=3";
+      const d = await (await fetch(u)).json(), c = d.current, dl = d.daily;
+      const info = (typeof wxInfo === "function") ? wxInfo(c.weather_code, 1) : null;
+      const sd = c.snow_depth == null ? null : Math.round(c.snow_depth * 100);
+      const fl = d.hourly && d.hourly.freezing_level_height ? Math.round(d.hourly.freezing_level_height[0]) : null;
+      const cell = (k, v) => '<div class="card"><div class="k">' + k + '</div><div class="v">' + v + '</div></div>';
+      html += '<h2>' + x.name + ' <small>' + Math.round(d.elevation) + ' m n.m.</small></h2><div class="grid">' +
+        cell("Temperatura", fmt(c.temperature_2m) + " °C") +
+        cell("Višina snega", sd == null ? "--" : sd + " cm") +
+        cell("Sneži (zdaj)", (c.snowfall || 0).toFixed(1) + " cm/h") +
+        cell("Veter / sunki", Math.round(c.wind_speed_10m) + " / " + Math.round(c.wind_gusts_10m) + " km/h") +
+        cell("Vidljivost", c.visibility == null ? "--" : (c.visibility >= 1000 ? (c.visibility / 1000).toFixed(1) + " km" : Math.round(c.visibility) + " m")) +
+        cell("Meja ledišča", fl == null ? "--" : fl + " m") + '</div>';
+      html += '<div class="card"><div class="k">Novi sneg po dnevih</div>' + dl.time.map((t, i) =>
+        '<div style="display:flex;justify-content:space-between;padding:4px 0"><span>' + t.slice(8, 10) + "." + t.slice(5, 7) + ".</span><span>" + fmt(dl.temperature_2m_min[i]) + " / " + fmt(dl.temperature_2m_max[i]) + " °C</span><b>" + (dl.snowfall_sum[i] || 0).toFixed(1) + " cm</b></div>").join("") + '</div>';
+      html += '<div class="hint">Višina snega je modelska ocena (Open-Meteo) za točko ' + x.latitude.toFixed(2) + ", " + x.longitude.toFixed(2) + ' – lahko odstopa od uradnih meritev smučišča.</div>';
+    } catch (e) { html += '<div class="card"><div class="hint">Razmer ni bilo mogoče naložiti.</div></div>'; }
+    html += '<h2>Kamere</h2><div class="card"><div class="hint" style="margin-bottom:8px">Neposredni pogledi kamer se odprejo v novem zavihku (ponudniki ne dovolijo vdelave).</div>' + links + '</div>';
+    $("camOut").innerHTML = html;
+  }
+  $("camIn").addEventListener("keydown", e => { if (e.key === "Enter") camSearch(); });
 
   // ---------- animacija ozadja ----------
   const fx = { kind: "", day: true, p: [], cl: [], bands: [], stars: [], flash: 0 };
