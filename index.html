@@ -27,7 +27,8 @@
   #fx { position:absolute; inset:0; width:100%; height:100%; z-index:0; pointer-events:none; }
   .hero .wxline { font-size:14px; opacity:.9; margin-top:6px; }
   .hero .place { font-size:13px; opacity:.85; letter-spacing:1px; margin-bottom:2px; }
-  .fc { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; margin-top:12px; }
+  .fc { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin-top:12px; }
+  .day { cursor:pointer; transition:transform .15s; } .day:hover { transform:translateY(-2px); } .day.sel { outline:3px solid #fff; outline-offset:-3px; }
   .day { position:relative; overflow:hidden; border-radius:18px; padding:16px; text-align:center; color:#fff; box-shadow:0 6px 20px rgba(0,0,0,.3); }
   .day > * { position:relative; z-index:1; }
   .day .dn { font-size:13px; text-transform:uppercase; letter-spacing:1.5px; opacity:.9; }
@@ -151,10 +152,21 @@
     <div class="place-res" id="placeRes"></div>
     <div class="hint" id="wxMsg">Izbran kraj: ...</div>
     <div class="grid" id="wxNow" style="margin-top:12px"></div>
-    <div class="fc" id="fc"></div>
+    <div class="tabs" id="fcTabs" style="margin-top:12px">
+      <button class="tab" data-v="3">3 dni</button>
+      <button class="tab" data-v="5">5 dni</button>
+      <button class="tab" data-v="7">7 dni</button>
+    </div>
+    <div class="fc" id="fc" style="margin-top:0"></div>
+    <div id="dayDet"></div>
     <div class="k" style="margin-top:16px;color:var(--mute);font-size:12px;text-transform:uppercase;letter-spacing:1px">Naslednjih 24 ur</div>
     <div style="height:220px;position:relative;margin-top:8px"><canvas id="hchart"></canvas></div>
     <div class="grid" id="wxMore" style="margin-top:12px"></div>
+    <div class="card" style="margin-top:16px">
+      <div class="k" style="color:var(--mute);font-size:12px;text-transform:uppercase;letter-spacing:1px;margin-bottom:6px">Megla in sonce po višini</div>
+      <div id="wxSummary">...</div>
+      <div class="btns"><button class="btn" onclick="gotoTab('dodatno')">Dodatno &rarr;</button></div>
+    </div>
   </div>
   </div>
 
@@ -535,6 +547,7 @@
     if (b.dataset.p === "grafi") { renderChart(); if (chart) chart.resize(); }
   });
   { const t = localStorage.getItem("tab"), b = t && document.querySelector('.nb[data-p="' + t + '"]'); if (b) b.click(); }
+  function gotoTab(p) { const b = document.querySelector('.nb[data-p="' + p + '"]'); if (b) { b.click(); window.scrollTo({ top: 0, behavior: "smooth" }); } }
   setInterval(renderAll, 15000);
 
   // ---------- nastavitve analize ----------
@@ -573,7 +586,7 @@
 
   // ---------- vreme (Open-Meteo) ----------
   const DEF_PLACE = { name: "Laško", region: "Slovenija", lat: 46.1542, lon: 15.2361 };
-  const W = { place: store.get("place", DEF_PLACE), data: null, err: null };
+  const W = { place: store.get("place", DEF_PLACE), data: null, err: null, days: store.get("fcDays", 3), sel: -1 };
   const SKY = {
     clear_d: ["#1e6fd9", "#4fc3f7"], clear_n: ["#0b1030", "#1f2a5a"], partly_d: ["#3b82c4", "#7fb8e0"], partly_n: ["#141a3a", "#2b3566"],
     overcast: ["#56657a", "#8795a8"], fog: ["#6b7787", "#a3adb9"], drizzle: ["#48607a", "#7b92a8"], rain: ["#2f435c", "#566b82"],
@@ -604,8 +617,8 @@
       const u = "https://api.open-meteo.com/v1/forecast?latitude=" + p.lat + "&longitude=" + p.lon +
         "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day,precipitation,surface_pressure" +
         "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,sunrise,sunset,uv_index_max" +
-        "&hourly=temperature_2m,relative_humidity_2m,visibility,precipitation_probability,cloud_cover_low," + PL.map(p => "temperature_" + p + "hPa,relative_humidity_" + p + "hPa,geopotential_height_" + p + "hPa").join(",") +
-        "&timezone=auto&forecast_days=3";
+        "&hourly=temperature_2m,relative_humidity_2m,visibility,precipitation_probability,precipitation,weather_code,wind_speed_10m,cloud_cover_low," + PL.map(p => "temperature_" + p + "hPa,relative_humidity_" + p + "hPa,geopotential_height_" + p + "hPa").join(",") +
+        "&timezone=auto&forecast_days=7";
       const r = await fetch(u);
       if (!r.ok) throw new Error(r.status);
       W.data = await r.json(); W.err = null;
@@ -633,17 +646,47 @@
       tile("Sončni zahod", hh(d.daily.sunset && d.daily.sunset[0]) + " &#127751;") +
       tile("UV indeks (max)", uv == null ? "--" : fmt(uv)) +
       tile("Tlak", cu.surface_pressure == null ? "--" : Math.round(cu.surface_pressure) + "<small> hPa</small>");
-    renderHourly(); renderProfile(); renderFogHours();    $("fc").innerHTML = d.daily.time.map((ds, i) => {
+    renderHourly(); renderProfile(); renderFogHours(); renderDays();
+  }
+
+  function renderDays() {
+    const d = W.data;
+    if (!d) return;
+    if (W.sel >= W.days) W.sel = -1;
+    $("fc").innerHTML = d.daily.time.slice(0, W.days).map((ds, i) => {
       const w = wxInfo(d.daily.weather_code[i], true), col = skyColors(w.kind, true);
       const dt = new Date(ds + "T12:00:00");
       const name = i === 0 ? "Danes" : i === 1 ? "Jutri" : dt.toLocaleDateString("sl-SI", { weekday: "long" });
       const pp = d.daily.precipitation_probability_max[i];
-      return '<div class="day k-' + w.kind + '" style="background:linear-gradient(160deg,' + col[0] + ',' + col[1] + ')">' +
+      return '<div class="day k-' + w.kind + (W.sel === i ? ' sel' : '') + '" onclick="selDay(' + i + ')" style="background:linear-gradient(160deg,' + col[0] + ',' + col[1] + ')">' +
         '<div class="dn">' + name + ' &bull; ' + dt.getDate() + '.' + (dt.getMonth() + 1) + '.</div>' +
         '<div class="ic ' + w.cls + '">' + w.icon + '</div><div class="dl">' + w.label + '</div>' +
         '<div class="dt">' + Math.round(d.daily.temperature_2m_max[i]) + '&deg; <small>/ ' + Math.round(d.daily.temperature_2m_min[i]) + '&deg;</small></div>' +
         '<div class="dx">&#128167; ' + fmt(d.daily.precipitation_sum[i]) + ' mm' + (pp != null ? ' (' + pp + ' %)' : '') + ' &nbsp; &#128168; ' + Math.round(d.daily.wind_speed_10m_max[i]) + ' km/h</div></div>';
     }).join("");
+    renderDayDetail();
+  }
+
+  function selDay(i) { W.sel = W.sel === i ? -1 : i; renderDays(); }
+  bindTabs("fcTabs", v => { W.days = v; store.set("fcDays", v); W.sel = -1; renderDays(); });
+  [...$("fcTabs").children].forEach(x => x.classList.toggle("active", +x.dataset.v === W.days));
+
+  function renderDayDetail() {
+    const d = W.data, el = $("dayDet");
+    if (!d || W.sel < 0) { el.innerHTML = ""; return; }
+    const day = d.daily.time[W.sel], H = d.hourly;
+    const rows = [];
+    for (let i = 0; i < H.time.length; i++) {
+      if (H.time[i].slice(0, 10) !== day) continue;
+      const hr = +H.time[i].slice(11, 13), w = wxInfo(H.weather_code[i], hr >= 7 && hr < 18);
+      rows.push('<tr><td>' + H.time[i].slice(11, 16) + '</td><td style="text-align:left">' + w.icon + ' ' + w.label + '</td><td>' + fmt(H.temperature_2m[i]) + ' &deg;C</td><td>' +
+        (H.precipitation_probability[i] != null ? H.precipitation_probability[i] + ' %' : '--') + '</td><td>' + fmt(H.precipitation[i]) + ' mm</td><td>' + Math.round(H.wind_speed_10m[i]) + ' km/h</td></tr>');
+    }
+    const dt = new Date(day + "T12:00:00");
+    el.innerHTML = '<div class="k" style="margin:16px 0 8px;color:var(--mute);font-size:12px;text-transform:uppercase;letter-spacing:1px">Po urah &bull; ' +
+      dt.toLocaleDateString("sl-SI", { weekday: "long", day: "numeric", month: "numeric" }) + '</div>' +
+      '<div style="overflow-x:auto"><table><thead><tr><th>Ura</th><th>Vreme</th><th>Temp.</th><th>Padavine</th><th>Količina</th><th>Veter</th></tr></thead><tbody>' + rows.join("") + '</tbody></table></div>';
+    el.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
 
   const PL = [1000, 975, 950, 925, 900, 850, 800, 750, 700];
@@ -676,6 +719,7 @@
       const ic = x.rh >= 90 ? "&#9729;&#65039; oblačno/megla" : x.rh >= 75 ? "&#127780;&#65039; rahlo" : "&#9728;&#65039; jasno";
       return '<tr><td>' + Math.round(x.h) + ' m' + (x.g ? ' (kraj)' : '') + '</td><td>' + fmt(x.t) + ' &deg;C</td><td>' + Math.round(x.rh) + ' %</td><td style="text-align:left">' + ic + '</td></tr>';
     }).join("");
+    $("wxSummary").innerHTML = msg;
     el.innerHTML = '<div class="card" style="margin-bottom:8px">' + msg + '</div>' +
       '<table><thead><tr><th>Višina</th><th>Temp.</th><th>Vlaga</th><th>Stanje</th></tr></thead><tbody>' + rows + '</tbody></table>' +
       '<div class="hint">Ocena iz modela Open-Meteo (vlaga &ge; 90 % = oblak). Natančnost je približno &plusmn;200 m. Če je zgoraj toplejše kot spodaj, gre za temperaturni obrat (inverzijo): v dolini megla, na hribu sonce.</div>';
