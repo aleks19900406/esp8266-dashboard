@@ -420,6 +420,61 @@
     $("cardsNote").textContent = f > dayStart() ? "Merjeno od ponastavitve: " + new Date(f * 1000).toLocaleString("sl-SI") : "";
   }
 
+  let chartX = [0, 0];
+  // noč (osenčeno) in vrednosti ob točkah, kot v vremenskih aplikacijah
+  const meteoPlugin = {
+    id: "meteo",
+    beforeDatasetsDraw(ch) {
+      const a = ch.chartArea, xs = ch.scales.x, c = ch.ctx;
+      if (!a) return;
+      let sr = 7.5, ss = 16.5;
+      let dd = null;
+      try { dd = W && W.data && W.data.daily; } catch (e) {}
+      if (dd && dd.sunrise && dd.sunset) {
+        const f = s => +s.slice(11, 13) + +s.slice(14, 16) / 60;
+        sr = f(dd.sunrise[0]); ss = f(dd.sunset[0]);
+      }
+      const t0 = new Date(xs.min); t0.setHours(0, 0, 0, 0);
+      c.save(); c.beginPath(); c.rect(a.left, a.top, a.right - a.left, a.bottom - a.top); c.clip();
+      c.fillStyle = "rgba(5,10,30,.30)";
+      for (let d = new Date(t0.getTime() - 86400000); d.getTime() < xs.max; d.setDate(d.getDate() + 1)) {
+        const day = d.getTime(), h = v => day + v * 3600000;
+        [[h(ss), h(sr + 24)], [h(ss - 24), h(sr)]].forEach(([s, e]) => {
+          const x1 = xs.getPixelForValue(s), x2 = xs.getPixelForValue(e);
+          if (x2 > a.left && x1 < a.right) c.fillRect(x1, a.top, x2 - x1, a.bottom - a.top);
+        });
+      }
+      c.restore();
+    },
+    afterDatasetsDraw(ch) {
+      const m = ch.getDatasetMeta(2), pts = m.data, v = ch.data.datasets[2].data, a = ch.chartArea;
+      if (!pts.length) return;
+      let mi = 0, ma = 0;
+      v.forEach((p, i) => { if (p.y < v[mi].y) mi = i; if (p.y > v[ma].y) ma = i; });
+      const c = ch.ctx;
+      c.save(); c.font = "600 12px Segoe UI, sans-serif"; c.textAlign = "center";
+      const placed = [];
+      const put = (i, force) => {
+        const x = pts[i].x, y = pts[i].y;
+        const lx = Math.min(Math.max(x, a.left + 18), a.right - 18);
+        if (!force && placed.some(px => Math.abs(px - lx) < 54)) return;
+        placed.push(lx);
+        const txt = v[i].y.toFixed(1).replace(".", ",") + "\u00B0";
+        c.fillStyle = "#fff"; c.strokeStyle = "rgba(0,0,0,.55)"; c.lineWidth = 3;
+        const ty = i === mi ? y + 18 : y - 10;
+        c.strokeText(txt, lx, ty); c.fillText(txt, lx, ty);
+        c.beginPath(); c.arc(x, y, 3.5, 0, 7); c.fillStyle = "#fff"; c.fill();
+      };
+      put(ma, true); put(mi, true);
+      const step = Math.max(1, Math.round(v.length / 8));
+      for (let i = step; i < v.length; i += step) put(i, false);
+      // zadnja meritev
+      const L = pts.length - 1;
+      c.beginPath(); c.arc(pts[L].x, pts[L].y, 6, 0, 7); c.fillStyle = "#4cc9f0"; c.fill(); c.lineWidth = 2; c.strokeStyle = "#fff"; c.stroke();
+      c.restore();
+    }
+  };
+
   function renderChart() {
     const from = loc.histFrom, now = nowS();
     let rows;
@@ -432,33 +487,44 @@
     const pt = i => rows.map(r => ({ x: r[0] * 1000, y: r[i] }));
     const x0 = rows.length ? rows[0][0] * 1000 : now * 1000, x1 = rows.length ? rows[rows.length - 1][0] * 1000 : now * 1000;
     const flat = v => [{ x: x0, y: v }, { x: x1, y: v }];
+    const smooth = (rs, k) => rs.map((r, i) => {
+      let s = 0, n = 0;
+      for (let j = Math.max(0, i - k); j <= Math.min(rs.length - 1, i + k); j++) { s += rs[j][1]; n++; }
+      return { x: r[0] * 1000, y: s / n };
+    });
     const ds = [
-      { label: "max", data: pt(3), borderWidth: 0, pointRadius: 0, fill: "+1", backgroundColor: "rgba(76,201,240,.14)", order: 3 },
+      { label: "max", data: pt(3), borderWidth: 0, pointRadius: 0, fill: range === 24 ? false : "+1", backgroundColor: "rgba(255,255,255,.07)", order: 3 },
       { label: "min", data: pt(2), borderWidth: 0, pointRadius: 0, fill: false, order: 3 },
-      { label: "povprečje", data: pt(1), borderWidth: 2.5, pointRadius: rows.length < 60 ? 3 : 0, pointHoverRadius: 5, tension: .3,
-        borderColor: "#4cc9f0", backgroundColor: "#4cc9f0", fill: false, order: 1,
-        segment: { borderColor: ctx => lineColor((ctx.p0.parsed.y + ctx.p1.parsed.y) / 2) } },
-      { label: "toplo", data: flat(cfg.hot), borderColor: "rgba(255,138,101,.6)", borderDash: [6, 6], borderWidth: 1, pointRadius: 0, order: 2 },
-      { label: "hladno", data: flat(cfg.cold), borderColor: "rgba(110,198,255,.6)", borderDash: [6, 6], borderWidth: 1, pointRadius: 0, order: 2 }
+      { label: "temperatura", data: range === 24 ? smooth(rows, 2) : pt(1), borderWidth: 3, pointRadius: 0, pointHoverRadius: 6, tension: .4, cubicInterpolationMode: "monotone",
+        borderColor: "#ffd166", backgroundColor: ctx => {
+          const a = ctx.chart.chartArea; if (!a) return "rgba(255,209,102,.2)";
+          const g = ctx.chart.ctx.createLinearGradient(0, a.top, 0, a.bottom);
+          g.addColorStop(0, "rgba(255,209,102,.45)"); g.addColorStop(1, "rgba(255,209,102,0)"); return g;
+        }, fill: "start", order: 1,
+        segment: { borderColor: ctx => lineColor((ctx.p0.parsed.y + ctx.p1.parsed.y) / 2) } }
     ];
+    chartX = [x0, x1];
     if (!chart) {
+      const old = Chart.getChart("chart"); if (old) old.destroy();
       chart = new Chart($("chart"), {
         type: "line",
+        plugins: [meteoPlugin],
         data: { datasets: ds },
         options: {
           responsive: true, maintainAspectRatio: false, animation: false,
+          layout: { padding: { top: 24, right: 8 } },
           interaction: { mode: "index", intersect: false },
           scales: {
-            x: { type: "time", time: { displayFormats: { minute: "HH:mm", hour: "HH:mm", day: "d. M.", month: "MMM yyyy" }, tooltipFormat: "d. M. yyyy HH:mm" },
-                 ticks: { color: "#8a97b5", maxRotation: 0, autoSkipPadding: 24 }, grid: { color: "rgba(255,255,255,.05)" } },
-            y: { ticks: { color: "#8a97b5", callback: v => v + "\u00B0" }, grid: { color: "rgba(255,255,255,.07)" } }
+            x: { type: "time", time: { unit: range === 24 ? "hour" : false, stepSize: range === 24 ? 3 : undefined, displayFormats: { minute: "HH:mm", hour: "HH:mm", day: "d. M.", month: "MMM yyyy" }, tooltipFormat: "d. M. yyyy HH:mm" },
+                 ticks: { color: "#c3cde3", maxRotation: 0, autoSkipPadding: 24 }, grid: { color: "rgba(255,255,255,.06)" } },
+            y: { grace: "12%", ticks: { color: "#c3cde3", callback: v => v + "\u00B0" }, grid: { color: "rgba(255,255,255,.1)" } }
           },
           plugins: {
             legend: { display: false },
             tooltip: {
-              backgroundColor: "#0b1220", borderColor: "#26324f", borderWidth: 1, padding: 10,
-              filter: i => i.dataset.label !== "toplo" && i.dataset.label !== "hladno",
-              callbacks: { label: i => i.dataset.label + ": " + i.parsed.y.toFixed(1) + " \u00B0C" }
+              backgroundColor: "rgba(11,18,32,.92)", borderColor: "rgba(255,255,255,.15)", borderWidth: 1, padding: 10,
+              filter: i => i.dataset.label === "temperatura",
+              callbacks: { label: i => i.parsed.y.toFixed(1) + " \u00B0C" }
             },
             zoom: {
               zoom: { wheel: { enabled: true }, pinch: { enabled: true }, drag: { enabled: false }, mode: "x" },
@@ -468,6 +534,8 @@
         }
       });
     } else {
+      const tx = chart.options.scales.x.time;
+      tx.unit = range === 24 ? "hour" : false; tx.stepSize = range === 24 ? 3 : undefined;
       chart.data.datasets = ds;
       chart.update("none");
     }
