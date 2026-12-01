@@ -100,6 +100,10 @@
   .camc { display:block; border-radius:14px; overflow:hidden; background:rgba(20,30,50,.6); color:#fff; text-decoration:none; font-size:13px; }
   .camc img { width:100%; aspect-ratio:16/10; object-fit:cover; display:block; background:#223; }
   .camc span { display:block; padding:6px 10px; }
+  .mapf { width:100%; height:420px; border:0; border-radius:14px; background:#223; }
+  .leaflet-popup-content img { width:200px; border-radius:8px; display:block; }
+  .ski { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 0; border-bottom:1px solid rgba(255,255,255,.08); font-size:14px; flex-wrap:wrap; }
+  .ski:last-child { border:0; }
   .pg[hidden] { display:none; }
   details.set { margin-top:12px; }
   details.set > summary { cursor:pointer; list-style:none; font-size:14px; text-transform:uppercase; letter-spacing:1.5px; color:var(--mute); padding:10px 4px; font-weight:600; }
@@ -135,6 +139,7 @@
     <button class="nb" data-p="grafi">Grafi</button>
     <button class="nb" data-p="dodatno">Dodatno</button>
     <button class="nb" data-p="kamere">Kamere</button>
+    <button class="nb" data-p="karta">Zemljevid</button>
     <button class="nb" data-p="nastavitve">Nastavitve</button>
   </nav>
 
@@ -191,6 +196,32 @@
       <div id="camRes" style="margin-top:8px"></div>
     </div>
     <div id="camOut"></div>
+  </div>
+
+  <div class="pg" id="pg-karta" hidden>
+    <h2>Zemljevid in razmere</h2>
+    <div class="card">
+      <div class="row"><input id="mapIn" placeholder="Kraj ali smučišče (npr. Golte)" style="flex:1"><button class="btn" onclick="mapSearch()">Išči</button></div>
+      <div id="mapRes" style="margin-top:8px"></div>
+    </div>
+    <h2 id="mapTitle"></h2>
+    <div class="row" style="margin:6px 0"><button class="btn ghost sm" id="favBtn" onclick="favToggle()">☆ Priljubljeni</button></div>
+    <h2>Windy</h2>
+    <div class="row" id="wOv" style="margin:6px 0;flex-wrap:wrap"></div>
+    <iframe id="wFrame" class="mapf" loading="lazy"></iframe>
+    <h2>Kamere, radar in satelit</h2>
+    <div class="row" style="margin:6px 0;flex-wrap:wrap">
+      <button class="btn ghost sm" id="rvR" onclick="rvMode('radar')">Radar</button>
+      <button class="btn ghost sm" id="rvS" onclick="rvMode('sat')">Satelit</button>
+      <button class="btn ghost sm" id="rvP" onclick="rvPlay()">⏯</button>
+      <span class="hint" id="rvT"></span>
+    </div>
+    <div id="lmap" class="mapf"></div>
+    <div id="tlOut"></div>
+    <h2>Smučišča</h2>
+    <div id="skiOut"><div class="hint">Nalagam...</div></div>
+    <h2>Priljubljeni kraji</h2>
+    <div id="favOut"></div>
   </div>
 
   <div class="pg" id="pg-grafi" hidden>
@@ -311,6 +342,8 @@
 
 <script src="https://unpkg.com/mqtt@5/dist/mqtt.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/hls.js@1"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
 <script src="https://cdn.jsdelivr.net/npm/hammerjs@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3"></script>
@@ -634,6 +667,7 @@
     document.querySelectorAll(".pg").forEach(p => p.hidden = p.id !== "pg-" + b.dataset.p);
     localStorage.setItem("tab", b.dataset.p);
     if (b.dataset.p === "grafi") { renderChart(); if (chart) chart.resize(); }
+    if (b.dataset.p === "karta" && window.mapOpen) mapOpen();
   });
   { const t = localStorage.getItem("tab"), b = t && document.querySelector('.nb[data-p="' + t + '"]'); if (b) b.click(); }
   function gotoTab(p) { const b = document.querySelector('.nb[data-p="' + p + '"]'); if (b) { b.click(); window.scrollTo({ top: 0, behavior: "smooth" }); } }
@@ -952,11 +986,8 @@
   }
 
   // ---------- kamere in razmere ----------
-  async function camSearch() {
-    const q = $("camIn").value.trim();
-    if (!q) return;
-    $("camRes").innerHTML = '<div class="hint">Iščem...</div>';
-    try {
+  async function geoFind(q) {
+    {
       const enc = encodeURIComponent(q);
       const g = cc => fetch("https://geocoding-api.open-meteo.com/v1/search?count=6&language=sl&format=json" + (cc ? "&countryCode=SI" : "") + "&name=" + enc).then(r => r.json()).catch(() => ({}));
       const nmq = cc => fetch("https://nominatim.openstreetmap.org/search?format=json&limit=8&accept-language=sl" + (cc ? "&countrycodes=si" : "") + "&q=" + enc).then(r => r.json()).catch(() => []);
@@ -970,7 +1001,15 @@
       nmOk(nsi).forEach(add);
       (jw.results || []).forEach(add);
       nmOk(nw).forEach(add);
-      window._cam = res.slice(0, 12);
+      return res.slice(0, 12);
+    }
+  }
+  async function camSearch() {
+    const q = $("camIn").value.trim();
+    if (!q) return;
+    $("camRes").innerHTML = '<div class="hint">Iščem...</div>';
+    try {
+      window._cam = await geoFind(q);
       $("camRes").innerHTML = window._cam.length ? window._cam.map((x, i) =>
         '<button class="btn ghost sm" onclick="camPick(' + i + ')">' + x.name + (x.admin1 ? ", " + x.admin1 : "") + (x.country ? " (" + x.country + ")" : "") + '</button>').join("")
         : '<div class="hint">Ni najdeno.</div>';
@@ -1200,6 +1239,159 @@
   fillCfg();
   renderAll();
   if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
+<script>
+  // ---------- zavihek Zemljevid ----------
+  const M = { x: null, map: null, camLayer: null, rv: null, rvLayers: [], rvI: 0, rvTimer: null, rvKind: "radar", ov: "wind", cams: {}, ready: false };
+  const OVS = [["wind", "Veter"], ["rain", "Dež"], ["snowAccu", "Sneg"], ["clouds", "Oblaki"], ["temp", "Temperatura"], ["waves", "Valovi"]];
+  const SKI = [
+    { name: "Golte", latitude: 46.3725, longitude: 14.8953 }, { name: "Rogla", latitude: 46.4525, longitude: 15.3328 },
+    { name: "Mariborsko Pohorje", latitude: 46.5217, longitude: 15.5919 }, { name: "Kranjska Gora", latitude: 46.4847, longitude: 13.7867 },
+    { name: "Krvavec", latitude: 46.2967, longitude: 14.5303 }, { name: "Vogel", latitude: 46.2606, longitude: 13.8394 },
+    { name: "Kanin – Bovec", latitude: 46.3586, longitude: 13.4747 }, { name: "Cerkno", latitude: 46.1856, longitude: 13.9567 }
+  ];
+  const favs = () => { try { return JSON.parse(localStorage.getItem("favs") || "[]"); } catch (e) { return []; } };
+  const nrm = v => Math.round(v * 1000) / 1000;
+  function mapOpen() {
+    if (!M.ready) {
+      M.ready = true;
+      $("wOv").innerHTML = OVS.map(o => '<button class="btn ghost sm" data-o="' + o[0] + '" onclick="wOverlay(\'' + o[0] + '\')">' + o[1] + '</button>').join("");
+      $("mapIn").addEventListener("keydown", e => { if (e.key === "Enter") mapSearch(); });
+      if (window.L) {
+        M.map = L.map("lmap", { zoomControl: true }).setView([46.15, 14.99], 8);
+        L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, attribution: "© OpenStreetMap" }).addTo(M.map);
+        M.camLayer = L.layerGroup().addTo(M.map);
+      } else $("lmap").innerHTML = '<div class="hint" style="padding:12px">Zemljevid se ni naložil.</div>';
+      let p; try { p = JSON.parse(localStorage.getItem("mapPlace")); } catch (e) {}
+      if (!p && W.place) p = { name: W.place.name, latitude: W.place.lat, longitude: W.place.lon };
+      mapPick(p || { name: "Celje", latitude: 46.23, longitude: 15.27 });
+      rvLoad(); skiLoad(); favRender();
+    } else if (M.map) setTimeout(() => M.map.invalidateSize(), 50);
+  }
+  async function mapSearch() {
+    const q = $("mapIn").value.trim(); if (!q) return;
+    $("mapRes").innerHTML = '<div class="hint">Iščem...</div>';
+    try {
+      window._mapRes = await geoFind(q);
+      $("mapRes").innerHTML = window._mapRes.length ? window._mapRes.map((x, i) =>
+        '<button class="btn ghost sm" onclick="mapPick(window._mapRes[' + i + ']);$(\'mapRes\').innerHTML=\'\'">' + x.name + (x.admin1 ? ", " + x.admin1 : "") + (x.country ? " (" + x.country + ")" : "") + '</button>').join("") : '<div class="hint">Ni najdeno.</div>';
+    } catch (e) { $("mapRes").innerHTML = '<div class="hint">Iskanje ni uspelo.</div>'; }
+  }
+  function wOverlay(o) { M.ov = o; wRender(); }
+  function wRender() {
+    const x = M.x; if (!x) return;
+    document.querySelectorAll("#wOv button").forEach(b => b.classList.toggle("ghost", b.dataset.o !== M.ov));
+    $("wFrame").src = "https://embed.windy.com/embed2.html?lat=" + x.latitude + "&lon=" + x.longitude + "&detailLat=" + x.latitude + "&detailLon=" + x.longitude +
+      "&zoom=9&level=surface&overlay=" + M.ov + "&product=ecmwf&menu=&message=true&marker=true&calendar=now&type=map&location=coordinates&detail=true&metricWind=km%2Fh&metricTemp=%C2%B0C";
+  }
+  function mapPick(x) {
+    M.x = x; localStorage.setItem("mapPlace", JSON.stringify({ name: x.name, latitude: x.latitude, longitude: x.longitude }));
+    $("mapTitle").textContent = x.name; $("tlOut").innerHTML = "";
+    favBtnUpd(); wRender();
+    if (M.map) M.map.setView([x.latitude, x.longitude], 10);
+    mapCams(x);
+  }
+  async function wCamsRaw(lat, lon, km, limit, inc) {
+    const key = localStorage.getItem("windyKey"); if (!key) return null;
+    const r = await fetch("https://api.windy.com/webcams/api/v3/webcams?lang=sl&limit=" + limit + "&include=" + inc + "&nearby=" + lat + "," + lon + "," + km, { headers: { "x-windy-api-key": key } });
+    if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? "Ključ ni veljaven." : "Napaka " + r.status);
+    return (await r.json()).webcams || [];
+  }
+  async function mapCams(x) {
+    if (!M.map) return;
+    M.camLayer.clearLayers(); M.cams = {};
+    L.circleMarker([x.latitude, x.longitude], { radius: 6, color: "#fff", fillColor: "#4aa3ff", fillOpacity: 1 }).addTo(M.camLayer);
+    LOCAL_CAMS.filter(c => kmDist(x.latitude, x.longitude, c.lat, c.lon) <= 40).forEach(c => {
+      L.circleMarker([c.lat, c.lon], { radius: 7, color: "#fff", fillColor: "#2ecc71", fillOpacity: 1 }).addTo(M.camLayer)
+        .bindPopup('<b>' + c.t + '</b>' + (c.img ? '<img src="' + c.img + '?t=' + Date.now() + '">' : '<br><a href="https://moje.lasko.si/lasko-most1.html" target="_blank">Odpri v živo</a>'));
+    });
+    try {
+      const list = await wCamsRaw(x.latitude, x.longitude, 30, 50, "images,location,urls,player");
+      if (list === null) { $("tlOut").innerHTML = '<div class="hint" style="margin-top:8px">Za Windy kamere na zemljevidu vpiši API ključ v zavihku Kamere.</div>'; return; }
+      list.forEach(c => {
+        if (!c.location) return;
+        M.cams[c.webcamId] = c;
+        const im = c.images && c.images.current ? (c.images.current.preview || c.images.current.thumbnail) : "";
+        const url = c.urls && c.urls.detail ? c.urls.detail : "https://www.windy.com/webcams/" + c.webcamId;
+        const pl = c.player || {}, tl = ["day", "month", "year"].filter(k => pl[k]).map(k => '<button class="btn ghost sm" onclick="tlShow(' + c.webcamId + ',\'' + k + '\')">' + { day: "Dan", month: "Mesec", year: "Leto" }[k] + '</button>').join(" ");
+        L.circleMarker([c.location.latitude, c.location.longitude], { radius: 6, color: "#fff", fillColor: "#ff7a45", fillOpacity: 1 }).addTo(M.camLayer)
+          .bindPopup('<b>' + (c.title || "") + '</b><a href="' + url + '" target="_blank"><img src="' + im + '"></a>' + (tl ? '<div style="margin-top:6px">Time-lapse: ' + tl + '</div>' : ""));
+      });
+      if (!list.length) $("tlOut").innerHTML = '<div class="hint" style="margin-top:8px">V okolici 30 km ni Windy kamer.</div>';
+    } catch (e) { $("tlOut").innerHTML = '<div class="hint" style="margin-top:8px">Kamer ni bilo mogoče naložiti: ' + e.message + '</div>'; }
+  }
+  function tlShow(id, k) {
+    const c = M.cams[id], u = c && c.player && c.player[k]; if (!u) return;
+    $("tlOut").innerHTML = '<div class="card" style="margin-top:8px"><div class="k">' + (c.title || "") + ' – time-lapse (' + { day: "dan", month: "mesec", year: "leto" }[k] + ')</div><iframe class="mapf" style="height:300px" allowfullscreen src="' + u + '"></iframe></div>';
+    $("tlOut").scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+  // radar in satelit (RainViewer)
+  async function rvLoad() {
+    try { M.rv = await (await fetch("https://api.rainviewer.com/public/weather-maps.json")).json(); rvMode(M.rvKind); }
+    catch (e) { $("rvT").textContent = "Radarja ni bilo mogoče naložiti."; }
+  }
+  function rvMode(kind) {
+    M.rvKind = kind;
+    $("rvR").classList.toggle("ghost", kind !== "radar"); $("rvS").classList.toggle("ghost", kind !== "sat");
+    if (!M.map || !M.rv) return;
+    clearInterval(M.rvTimer); M.rvTimer = null;
+    M.rvLayers.forEach(l => M.map.removeLayer(l));
+    const fr = kind === "radar" ? (M.rv.radar && M.rv.radar.past) : (M.rv.satellite && M.rv.satellite.infrared);
+    const tail = kind === "radar" ? "/256/{z}/{x}/{y}/2/1_1.png" : "/256/{z}/{x}/{y}/0/0_0.png";
+    M.rvFrames = fr || [];
+    M.rvLayers = M.rvFrames.map(f => L.tileLayer(M.rv.host + f.path + tail, { opacity: 0, maxNativeZoom: 7, maxZoom: 18, zIndex: 5 }).addTo(M.map));
+    M.rvI = M.rvLayers.length - 1; rvShow(); rvPlay();
+  }
+  function rvShow() {
+    M.rvLayers.forEach((l, i) => l.setOpacity(i === M.rvI ? .65 : 0));
+    const f = M.rvFrames[M.rvI];
+    $("rvT").textContent = f ? new Date(f.time * 1000).toLocaleString("sl-SI", { weekday: "short", hour: "2-digit", minute: "2-digit" }) : "Ni podatkov.";
+  }
+  function rvPlay() {
+    if (M.rvTimer) { clearInterval(M.rvTimer); M.rvTimer = null; return; }
+    M.rvTimer = setInterval(() => { M.rvI = (M.rvI + 1) % M.rvLayers.length; rvShow(); }, 700);
+  }
+  // smučišča
+  async function skiLoad() {
+    try {
+      const u = "https://api.open-meteo.com/v1/forecast?latitude=" + SKI.map(s => s.latitude).join(",") + "&longitude=" + SKI.map(s => s.longitude).join(",") +
+        "&current=temperature_2m,wind_speed_10m,wind_gusts_10m,snow_depth,snowfall&daily=snowfall_sum&timezone=auto&forecast_days=3";
+      let d = await (await fetch(u)).json(); if (!Array.isArray(d)) d = [d];
+      $("skiOut").innerHTML = '<div class="card">' + d.map((r, i) => {
+        const c = r.current, sn = r.daily.snowfall_sum, s = SKI[i], sd = c.snow_depth == null ? "--" : Math.round(c.snow_depth * 100);
+        return '<div class="ski"><b style="min-width:130px">' + s.name + ' <span class="hint">' + Math.round(r.elevation) + ' m</span></b>' +
+          '<span>❄ ' + sd + ' cm</span><span>' + fmt(c.temperature_2m) + ' °C</span><span>💨 ' + Math.round(c.wind_speed_10m) + '/' + Math.round(c.wind_gusts_10m) + ' km/h</span>' +
+          '<span>novi sneg 3 dni: <b>' + sn.reduce((a, b) => a + (b || 0), 0).toFixed(1) + ' cm</b></span>' +
+          '<button class="btn ghost sm" onclick="mapPick(SKI[' + i + ']);$(\'lmap\').scrollIntoView({behavior:\'smooth\'})">Kamere in zemljevid</button></div>';
+      }).join("") + '</div><div class="hint">Višina snega je modelska ocena (Open-Meteo).</div>';
+    } catch (e) { $("skiOut").innerHTML = '<div class="hint">Razmer ni bilo mogoče naložiti.</div>'; }
+  }
+  // priljubljeni kraji
+  function favBtnUpd() { const x = M.x; $("favBtn").textContent = x && favs().some(f => nrm(f.latitude) === nrm(x.latitude) && nrm(f.longitude) === nrm(x.longitude)) ? "★ Odstrani iz priljubljenih" : "☆ Dodaj med priljubljene"; }
+  function favToggle() {
+    const x = M.x, a = favs(), i = a.findIndex(f => nrm(f.latitude) === nrm(x.latitude) && nrm(f.longitude) === nrm(x.longitude));
+    if (i >= 0) a.splice(i, 1); else a.push({ name: x.name, latitude: x.latitude, longitude: x.longitude });
+    localStorage.setItem("favs", JSON.stringify(a)); favBtnUpd(); favRender();
+  }
+  function favDel(i) { const a = favs(); a.splice(i, 1); localStorage.setItem("favs", JSON.stringify(a)); favBtnUpd(); favRender(); }
+  async function favRender() {
+    const a = favs(), o = $("favOut");
+    if (!a.length) { o.innerHTML = '<div class="hint">Še ni priljubljenih. Poišči kraj in pritisni ☆.</div>'; return; }
+    o.innerHTML = '<div class="camgrid">' + a.map((f, i) => '<div class="camc" id="fav' + i + '"><div id="favi' + i + '" style="aspect-ratio:16/10;background:#223"></div><span><b>' + f.name + '</b> <span id="favw' + i + '">...</span><br>' +
+      '<a href="#" style="color:#9cf" onclick="mapPick(favs()[' + i + ']);window.scrollTo({top:0,behavior:\'smooth\'});return false">Odpri</a> · <a href="#" style="color:#f99" onclick="favDel(' + i + ');return false">Odstrani</a></span></div>').join("") + '</div>';
+    try {
+      const u = "https://api.open-meteo.com/v1/forecast?latitude=" + a.map(f => f.latitude).join(",") + "&longitude=" + a.map(f => f.longitude).join(",") + "&current=temperature_2m,wind_speed_10m,snow_depth";
+      let d = await (await fetch(u)).json(); if (!Array.isArray(d)) d = [d];
+      d.forEach((r, i) => { const el = $("favw" + i); if (el) el.textContent = fmt(r.current.temperature_2m) + " °C · " + Math.round(r.current.wind_speed_10m) + " km/h" + (r.current.snow_depth > 0 ? " · ❄ " + Math.round(r.current.snow_depth * 100) + " cm" : ""); });
+    } catch (e) {}
+    for (let i = 0; i < a.length; i++) {
+      const loc = LOCAL_CAMS.find(c => c.img && kmDist(a[i].latitude, a[i].longitude, c.lat, c.lon) <= 12);
+      let im = loc ? loc.img + "?t=" + Date.now() : "";
+      if (!im) { try { const l = await wCamsRaw(a[i].latitude, a[i].longitude, 15, 1, "images"); if (l && l[0] && l[0].images) im = l[0].images.current.preview || l[0].images.current.thumbnail; } catch (e) {} }
+      const el = $("favi" + i); if (el && im) el.innerHTML = '<img src="' + im + '" style="width:100%;height:100%;object-fit:cover;display:block" alt="">';
+    }
+  }
+  { const t = localStorage.getItem("tab"); if (t === "karta") mapOpen(); }
 </script>
 </body>
 </html>
