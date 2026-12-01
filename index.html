@@ -14,8 +14,39 @@
   .pill { font-size:12px; padding:4px 10px; border-radius:20px; background:var(--card2); color:var(--mute); }
   .pill i { display:inline-block; width:8px; height:8px; border-radius:50%; background:#e55; margin-right:6px; }
   .pill.on i { background:#3ddc84; box-shadow:0 0 8px #3ddc84; }
-  .hero { border-radius: 24px; padding: 28px 20px; text-align:center; transition: background .8s;
+  .hero { border-radius: 24px; padding: 28px 20px; text-align:center; transition: background .8s; position:relative; overflow:hidden;
           background: linear-gradient(135deg,#2563eb,#06b6d4); box-shadow: 0 10px 40px rgba(0,0,0,.4); }
+  .hero > *:not(canvas) { position:relative; z-index:1; }
+  #fx { position:absolute; inset:0; width:100%; height:100%; z-index:0; pointer-events:none; }
+  .hero .wxline { font-size:14px; opacity:.9; margin-top:6px; }
+  .hero .place { font-size:13px; opacity:.85; letter-spacing:1px; margin-bottom:2px; }
+  .fc { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; margin-top:12px; }
+  .day { position:relative; overflow:hidden; border-radius:18px; padding:16px; text-align:center; color:#fff; box-shadow:0 6px 20px rgba(0,0,0,.3); }
+  .day > * { position:relative; z-index:1; }
+  .day .dn { font-size:13px; text-transform:uppercase; letter-spacing:1.5px; opacity:.9; }
+  .day .ic { font-size:56px; display:inline-block; margin:8px 0 2px; }
+  .day .dl { font-size:15px; font-weight:600; }
+  .day .dt { font-size:22px; margin:6px 0; } .day .dt small { opacity:.75; font-size:16px; }
+  .day .dx { font-size:12px; opacity:.9; }
+  .ic.sun { animation: spin 24s linear infinite; }
+  .ic.cloud { animation: drift 5s ease-in-out infinite; }
+  .ic.rain, .ic.storm { animation: bob 1.8s ease-in-out infinite; }
+  .ic.snow { animation: sway 3s ease-in-out infinite; }
+  .ic.fog { animation: drift 6s ease-in-out infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes drift { 0%,100% { transform: translateX(-6px); } 50% { transform: translateX(6px); } }
+  @keyframes bob { 0%,100% { transform: translateY(-2px); } 50% { transform: translateY(3px); } }
+  @keyframes sway { 0%,100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } }
+  .day.k-rain::after, .day.k-drizzle::after, .day.k-storm::after { content:""; position:absolute; inset:0; opacity:.45; pointer-events:none;
+    background: repeating-linear-gradient(105deg, transparent 0 10px, rgba(255,255,255,.5) 10px 11px); background-size:40px 60px; animation: fall .7s linear infinite; }
+  .day.k-snow::after { content:""; position:absolute; inset:0; opacity:.6; pointer-events:none;
+    background-image: radial-gradient(circle, #fff 1.5px, transparent 2px); background-size:28px 28px; animation: snowfall 5s linear infinite; }
+  @keyframes fall { to { background-position: -12px 60px; } }
+  @keyframes snowfall { to { background-position: 10px 28px; } }
+  .place-res button { display:block; width:100%; text-align:left; margin-top:6px; }
+  .srch { display:flex; gap:8px; }
+  .srch input { flex:1; padding:10px 12px; font-size:16px; background:var(--card2); border:1px solid var(--line); border-radius:10px; color:var(--text); }
+  @media (prefers-reduced-motion: reduce) { .ic, .day::after { animation:none !important; } }
   .hero .label { opacity:.85; font-size:14px; text-transform:uppercase; letter-spacing:2px; }
   .hero .big { font-size: 96px; font-weight:200; line-height:1.1; margin:6px 0; }
   .hero .big small { font-size:36px; vertical-align: top; opacity:.8; }
@@ -64,11 +95,28 @@
   </header>
 
   <section class="hero" id="hero">
-    <div class="label">Trenutna temperatura</div>
+    <canvas id="fx"></canvas>
+    <div class="place" id="heroPlace"></div>
+    <div class="label">Izmerjeno na postaji (zunaj)</div>
     <div class="big"><span id="temp">--</span><small>&deg;C</small></div>
     <div class="sub" id="trend">Trend: ...</div>
     <div class="mood" id="mood">...</div>
+    <div class="wxline" id="wxLine"></div>
   </section>
+
+  <h2>Vreme in napoved
+    <span class="acts"><span class="pill" id="wxSrc">Open-Meteo</span></span>
+  </h2>
+  <div class="card">
+    <div class="srch">
+      <input id="placeIn" placeholder="Poišči kraj (npr. Laško, Celje, Ljubljana)" onkeydown="if(event.key==='Enter')searchPlace()">
+      <button class="btn" onclick="searchPlace()">Išči</button>
+    </div>
+    <div class="place-res" id="placeRes"></div>
+    <div class="hint" id="wxMsg">Izbran kraj: ...</div>
+    <div class="grid" id="wxNow" style="margin-top:12px"></div>
+    <div class="fc" id="fc"></div>
+  </div>
 
   <div class="grid">
     <div class="card"><div class="k">Min danes</div><div class="v cold" id="smin">--<small> &deg;C</small></div></div>
@@ -89,7 +137,7 @@
   <div class="chartbox"><canvas id="chart"></canvas></div>
   <div class="hint">Kolesce miške ali dva prsta = zoom, vlečenje = premik. Senčeno območje je min&ndash;max.</div>
 
-  <h2>Analiza prostora</h2>
+  <h2>Analiza temperature</h2>
   <div class="tabs" id="periodTabs">
     <button class="tab active" data-v="1">Danes</button>
     <button class="tab" data-v="7">7 dni</button>
@@ -296,16 +344,15 @@
   }
 
   function renderHero() {
-    if (S.temp == null) return;
-    $("temp").textContent = fmt(S.temp);
-    const th = theme(S.temp);
-    $("hero").style.background = "linear-gradient(135deg," + th[0] + "," + th[1] + ")";
-    $("mood").textContent = th[2];
-    const ref = S.m.filter(r => r[0] <= S.seen - 2400 && r[0] >= S.seen - 5400).pop();
-    if (ref) {
-      const d = S.temp - ref[1];
-      $("trend").textContent = (d > 0.2 ? "\u2191 " : d < -0.2 ? "\u2193 " : "\u2192 ") + (d > 0 ? "+" : "") + d.toFixed(1) + " \u00B0C v zadnji uri";
-    } else $("trend").textContent = "Trend: ...";
+    if (S.temp != null) {
+      $("temp").textContent = fmt(S.temp);
+      const ref = S.m.filter(r => r[0] <= S.seen - 2400 && r[0] >= S.seen - 5400).pop();
+      if (ref) {
+        const d = S.temp - ref[1];
+        $("trend").textContent = (d > 0.2 ? "\u2191 " : d < -0.2 ? "\u2193 " : "\u2192 ") + (d > 0 ? "+" : "") + d.toFixed(1) + " \u00B0C v zadnji uri";
+      } else $("trend").textContent = "Trend: ...";
+    }
+    wxApply();
   }
 
   function renderCards() {
@@ -470,6 +517,200 @@
     $("ahiIn").value = DEF_ALARM.hi; $("aloIn").value = DEF_ALARM.lo; $("arIn").value = DEF_ALARM.rate; $("aen").classList.add("on");
     sendAlarms(DEF_ALARM.hi, DEF_ALARM.lo, DEF_ALARM.rate, true);
   }
+
+  // ---------- vreme (Open-Meteo) ----------
+  const DEF_PLACE = { name: "Laško", region: "Slovenija", lat: 46.1542, lon: 15.2361 };
+  const W = { place: store.get("place", DEF_PLACE), data: null, err: null };
+  const SKY = {
+    clear_d: ["#1e6fd9", "#4fc3f7"], clear_n: ["#0b1030", "#1f2a5a"], partly_d: ["#3b82c4", "#7fb8e0"], partly_n: ["#141a3a", "#2b3566"],
+    overcast: ["#56657a", "#8795a8"], fog: ["#6b7787", "#a3adb9"], drizzle: ["#48607a", "#7b92a8"], rain: ["#2f435c", "#566b82"],
+    snow: ["#7a93ad", "#c4d4e3"], storm: ["#1c2233", "#3b3f63"]
+  };
+  const WX_LABEL = { 0: "Jasno", 1: "Pretežno jasno", 2: "Delno oblačno", 3: "Oblačno", 45: "Megla", 48: "Megla z ivjem",
+    51: "Rahlo pršenje", 53: "Pršenje", 55: "Močno pršenje", 56: "Ledeno pršenje", 57: "Ledeno pršenje", 61: "Rahel dež", 63: "Dež", 65: "Močan dež",
+    66: "Ledeni dež", 67: "Ledeni dež", 71: "Rahlo sneženje", 73: "Sneženje", 75: "Močno sneženje", 77: "Snežna zrna",
+    80: "Rahli nalivi", 81: "Nalivi", 82: "Močni nalivi", 85: "Snežni nalivi", 86: "Močni snežni nalivi", 95: "Nevihta", 96: "Nevihta s točo", 99: "Močna nevihta s točo" };
+  function wxInfo(code, day) {
+    let kind = "clear";
+    if (code === 2) kind = "partly"; else if (code === 3) kind = "overcast";
+    else if (code === 45 || code === 48) kind = "fog";
+    else if (code >= 51 && code <= 57) kind = "drizzle";
+    else if ((code >= 61 && code <= 67) || (code >= 80 && code <= 82)) kind = "rain";
+    else if ((code >= 71 && code <= 77) || code === 85 || code === 86) kind = "snow";
+    else if (code >= 95) kind = "storm";
+    const icons = { clear: day ? "\u2600\uFE0F" : "\uD83C\uDF19", partly: day ? "\u26C5" : "\u2601\uFE0F", overcast: "\u2601\uFE0F", fog: "\uD83C\uDF2B\uFE0F",
+      drizzle: "\uD83C\uDF26\uFE0F", rain: "\uD83C\uDF27\uFE0F", snow: "\uD83C\uDF28\uFE0F", storm: "\u26C8\uFE0F" };
+    const cls = { clear: day ? "sun" : "cloud", partly: "cloud", overcast: "cloud", fog: "fog", drizzle: "rain", rain: "rain", snow: "snow", storm: "storm" }[kind];
+    return { kind, label: WX_LABEL[code] || "Vreme", icon: icons[kind], cls, day };
+  }
+  const skyColors = (kind, day) => SKY[kind === "clear" || kind === "partly" ? kind + (day ? "_d" : "_n") : kind];
+
+  async function loadWeather() {
+    const p = W.place;
+    try {
+      const u = "https://api.open-meteo.com/v1/forecast?latitude=" + p.lat + "&longitude=" + p.lon +
+        "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day,precipitation" +
+        "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max" +
+        "&timezone=auto&forecast_days=3";
+      const r = await fetch(u);
+      if (!r.ok) throw new Error(r.status);
+      W.data = await r.json(); W.err = null;
+    } catch (e) { W.err = "Napovedi trenutno ni mogoče naložiti."; }
+    renderWeather(); wxApply();
+  }
+
+  function renderWeather() {
+    const p = W.place;
+    $("wxMsg").textContent = W.err || ("Izbran kraj: " + p.name + (p.region ? ", " + p.region : "") + ". Podatki: Open-Meteo, osvežujejo se na 15 min.");
+    const d = W.data;
+    if (!d) return;
+    const cu = d.current, info = wxInfo(cu.weather_code, !!cu.is_day);
+    const tile = (k, v) => '<div class="card"><div class="k">' + k + '</div><div class="v">' + v + '</div></div>';
+    $("wxNow").innerHTML =
+      tile("Zdaj v kraju " + p.name, info.icon + " " + fmt(cu.temperature_2m) + "<small> &deg;C</small>") +
+      tile("Občutek", fmt(cu.apparent_temperature) + "<small> &deg;C</small>") +
+      tile("Vlaga", Math.round(cu.relative_humidity_2m) + "<small> %</small>") +
+      tile("Veter", Math.round(cu.wind_speed_10m) + "<small> km/h</small>") +
+      tile("Padavine", fmt(cu.precipitation) + "<small> mm</small>");
+    $("fc").innerHTML = d.daily.time.map((ds, i) => {
+      const w = wxInfo(d.daily.weather_code[i], true), col = skyColors(w.kind, true);
+      const dt = new Date(ds + "T12:00:00");
+      const name = i === 0 ? "Danes" : i === 1 ? "Jutri" : dt.toLocaleDateString("sl-SI", { weekday: "long" });
+      const pp = d.daily.precipitation_probability_max[i];
+      return '<div class="day k-' + w.kind + '" style="background:linear-gradient(160deg,' + col[0] + ',' + col[1] + ')">' +
+        '<div class="dn">' + name + ' &bull; ' + dt.getDate() + '.' + (dt.getMonth() + 1) + '.</div>' +
+        '<div class="ic ' + w.cls + '">' + w.icon + '</div><div class="dl">' + w.label + '</div>' +
+        '<div class="dt">' + Math.round(d.daily.temperature_2m_max[i]) + '&deg; <small>/ ' + Math.round(d.daily.temperature_2m_min[i]) + '&deg;</small></div>' +
+        '<div class="dx">&#128167; ' + fmt(d.daily.precipitation_sum[i]) + ' mm' + (pp != null ? ' (' + pp + ' %)' : '') + ' &nbsp; &#128168; ' + Math.round(d.daily.wind_speed_10m_max[i]) + ' km/h</div></div>';
+    }).join("");
+  }
+
+  function wxApply() {
+    const d = W.data;
+    $("heroPlace").textContent = "\uD83D\uDCCD " + W.place.name;
+    if (!d) {
+      if (S.temp != null) { const th = theme(S.temp); $("hero").style.background = "linear-gradient(135deg," + th[0] + "," + th[1] + ")"; $("mood").textContent = th[2]; }
+      return;
+    }
+    const cu = d.current, info = wxInfo(cu.weather_code, !!cu.is_day), col = skyColors(info.kind, info.day);
+    $("hero").style.background = "linear-gradient(160deg," + col[0] + "," + col[1] + ")";
+    $("mood").textContent = info.icon + " " + info.label;
+    let line = W.place.name + ": " + fmt(cu.temperature_2m) + " \u00B0C (občutek " + fmt(cu.apparent_temperature) + " \u00B0C) \u2022 vlaga " + Math.round(cu.relative_humidity_2m) + " % \u2022 veter " + Math.round(cu.wind_speed_10m) + " km/h";
+    if (S.temp != null) { const df = S.temp - cu.temperature_2m; line += " \u2022 postaja " + (df > 0 ? "+" : "") + df.toFixed(1) + " \u00B0C"; }
+    $("wxLine").textContent = line;
+    if (fx.kind !== info.kind || fx.day !== info.day) fxInit(info.kind, info.day);
+  }
+
+  async function searchPlace() {
+    const q = $("placeIn").value.trim();
+    if (!q) return;
+    $("placeRes").innerHTML = '<div class="hint">Iščem...</div>';
+    try {
+      const r = await fetch("https://geocoding-api.open-meteo.com/v1/search?count=6&language=sl&format=json&name=" + encodeURIComponent(q));
+      const j = await r.json();
+      const res = j.results || [];
+      window._pl = res;
+      $("placeRes").innerHTML = res.length ? res.map((x, i) =>
+        '<button class="btn ghost sm" onclick="pickPlace(' + i + ')">' + x.name + (x.admin1 ? ", " + x.admin1 : "") + (x.country ? " (" + x.country + ")" : "") + '</button>').join("")
+        : '<div class="hint">Kraja ni najdenega.</div>';
+    } catch (e) { $("placeRes").innerHTML = '<div class="hint">Iskanje ni uspelo.</div>'; }
+  }
+  function pickPlace(i) {
+    const x = window._pl[i];
+    W.place = { name: x.name, region: x.country || "", lat: x.latitude, lon: x.longitude };
+    store.set("place", W.place);
+    $("placeRes").innerHTML = ""; $("placeIn").value = "";
+    W.data = null; loadWeather();
+  }
+
+  // ---------- animacija ozadja ----------
+  const fx = { kind: "", day: true, p: [], cl: [], bands: [], stars: [], flash: 0 };
+  const fxc = $("fx"), fxg = fxc.getContext("2d");
+  let FW = 0, FH = 0;
+  const still = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function fxResize() {
+    const r = $("hero").getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    FW = r.width; FH = r.height;
+    fxc.width = FW * dpr; fxc.height = FH * dpr; fxg.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (fx.kind) fxInit(fx.kind, fx.day);
+  }
+  function fxInit(kind, day) {
+    fx.kind = kind; fx.day = day; fx.p = []; fx.cl = []; fx.bands = []; fx.stars = [];
+    const R = Math.random;
+    if (kind === "rain" || kind === "drizzle" || kind === "storm") {
+      const n = kind === "drizzle" ? 70 : kind === "storm" ? 240 : 150;
+      for (let i = 0; i < n; i++) fx.p.push({ x: R() * FW, y: R() * FH, l: 10 + R() * 14, v: (kind === "drizzle" ? 6 : 13) + R() * 8 });
+    }
+    if (kind === "snow") for (let i = 0; i < 100; i++) fx.p.push({ x: R() * FW, y: R() * FH, r: 1.5 + R() * 2.5, v: .6 + R() * 1.2, ph: R() * 6.28 });
+    const nc = { clear: 0, partly: 3, overcast: 7, drizzle: 6, rain: 7, snow: 6, storm: 8, fog: 2 }[kind] || 0;
+    for (let i = 0; i < nc; i++) fx.cl.push({ x: R() * FW, y: 10 + R() * FH * .45, w: 110 + R() * 170, v: .12 + R() * .3, a: (kind === "overcast" || kind === "rain" || kind === "storm") ? .22 + R() * .2 : .14 + R() * .18 });
+    if (kind === "fog") for (let i = 0; i < 6; i++) fx.bands.push({ y: FH * (.1 + i * .15), v: .15 + R() * .25, x: R() * FW, a: .12 + R() * .12 });
+    if ((kind === "clear" || kind === "partly") && !day) for (let i = 0; i < 70; i++) fx.stars.push({ x: R() * FW, y: R() * FH * .8, r: .5 + R() * 1.3, ph: R() * 6.28 });
+  }
+  function fxFrame(ts) {
+    requestAnimationFrame(fxFrame);
+    if (document.hidden || !FW || !fx.kind) return;
+    const g = fxg, t = ts / 1000, k = fx.kind;
+    g.clearRect(0, 0, FW, FH);
+    const sx = FW * .82, sy = 64;
+    if ((k === "clear" || k === "partly") && fx.day) {
+      const gl = g.createRadialGradient(sx, sy, 5, sx, sy, 150);
+      gl.addColorStop(0, "rgba(255,244,180,.85)"); gl.addColorStop(.25, "rgba(255,220,120,.35)"); gl.addColorStop(1, "rgba(255,220,120,0)");
+      g.fillStyle = gl; g.fillRect(sx - 160, sy - 160, 320, 320);
+      g.save(); g.translate(sx, sy); g.rotate(t * .15); g.strokeStyle = "rgba(255,240,170,.5)"; g.lineWidth = 3; g.lineCap = "round";
+      for (let i = 0; i < 14; i++) { g.rotate(Math.PI / 7); g.beginPath(); g.moveTo(34, 0); g.lineTo(i % 2 ? 56 : 72, 0); g.stroke(); }
+      g.restore();
+      g.fillStyle = "#fff3b0"; g.beginPath(); g.arc(sx, sy, 28, 0, 6.283); g.fill();
+    }
+    if ((k === "clear" || k === "partly") && !fx.day) {
+      fx.stars.forEach(s => { g.fillStyle = "rgba(255,255,255," + (.4 + .5 * Math.sin(t * 1.5 + s.ph)) + ")"; g.beginPath(); g.arc(s.x, s.y, s.r, 0, 6.283); g.fill(); });
+      g.fillStyle = "#f3f0d8"; g.beginPath(); g.arc(sx, sy, 24, 0, 6.283); g.fill();
+      g.fillStyle = "#1a2350"; g.beginPath(); g.arc(sx + 10, sy - 5, 22, 0, 6.283); g.fill();
+    }
+    const dark = k === "rain" || k === "storm" || k === "overcast" || k === "drizzle";
+    fx.cl.forEach(c => {
+      c.x += c.v; if (c.x - c.w > FW) c.x = -c.w;
+      g.fillStyle = (dark ? "rgba(190,200,215," : "rgba(255,255,255,") + c.a + ")";
+      g.beginPath();
+      g.ellipse(c.x, c.y, c.w * .5, c.w * .16, 0, 0, 6.283);
+      g.ellipse(c.x - c.w * .22, c.y - c.w * .08, c.w * .26, c.w * .15, 0, 0, 6.283);
+      g.ellipse(c.x + c.w * .2, c.y - c.w * .1, c.w * .3, c.w * .18, 0, 0, 6.283);
+      g.fill();
+    });
+    fx.bands.forEach(b => {
+      b.x += b.v; if (b.x > FW) b.x = -FW * .6;
+      const gr = g.createLinearGradient(b.x, 0, b.x + FW * .9, 0);
+      gr.addColorStop(0, "rgba(255,255,255,0)"); gr.addColorStop(.5, "rgba(255,255,255," + b.a + ")"); gr.addColorStop(1, "rgba(255,255,255,0)");
+      g.fillStyle = gr; g.fillRect(b.x, b.y, FW * .9, 40);
+    });
+    if (k === "rain" || k === "drizzle" || k === "storm") {
+      g.strokeStyle = "rgba(205,225,255,.6)"; g.lineWidth = 1.2; g.beginPath();
+      fx.p.forEach(p => {
+        p.y += p.v; p.x -= p.v * .18;
+        if (p.y > FH) { p.y = -20; p.x = Math.random() * (FW + 40); }
+        g.moveTo(p.x, p.y); g.lineTo(p.x - p.l * .2, p.y + p.l);
+      });
+      g.stroke();
+    }
+    if (k === "snow") {
+      g.fillStyle = "rgba(255,255,255,.9)";
+      fx.p.forEach(p => {
+        p.y += p.v; p.x += Math.sin(t + p.ph) * .5;
+        if (p.y > FH) { p.y = -5; p.x = Math.random() * FW; }
+        g.beginPath(); g.arc(p.x, p.y, p.r, 0, 6.283); g.fill();
+      });
+    }
+    if (k === "storm") {
+      if (Math.random() < .006) fx.flash = 1;
+      if (fx.flash > .02) { g.fillStyle = "rgba(255,255,255," + fx.flash * .35 + ")"; g.fillRect(0, 0, FW, FH); fx.flash *= .86; }
+    }
+  }
+  if (!still) requestAnimationFrame(fxFrame);
+  window.addEventListener("resize", fxResize);
+  if (window.ResizeObserver) new ResizeObserver(fxResize).observe($("hero"));
+  fxResize();
+  loadWeather();
+  setInterval(loadWeather, 15 * 60 * 1000);
 
   // ---------- napajanje ----------
   function showPower(s) {
