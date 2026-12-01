@@ -999,7 +999,7 @@
   }
   async function camPick(i) {
     const x = window._cam[i];
-    window._camName = x.name;
+    window._camName = x.name; window._camX = x;
     $("camRes").innerHTML = "";
     const lnk = (t, u) => '<a class="btn ghost sm" target="_blank" rel="noopener" href="' + u + '">' + t + '</a> ';
     let links = lnk("📷 Windy kamere (zemljevid)", "https://www.windy.com/-Webcams-webcams?" + x.latitude + "," + x.longitude + ",11") +
@@ -1015,7 +1015,7 @@
   }
   async function windyCams(x) {
     const key = localStorage.getItem("windyKey"), g = $("camGrid");
-    if (!key) { g.innerHTML = '<div class="hint" style="margin-top:8px">Za kamere kar v aplikaciji vnesi Windy API ključ v Nastavitve → Kamere.</div>'; return; }
+    if (!key) { g.innerHTML = '<div class="card" style="margin-top:8px"><div class="hint">Za prikaz kamer v aplikaciji prilepi Windy API ključ:</div><div class="row"><input id="wkey2" placeholder="API ključ" style="flex:1"><button class="btn" onclick="localStorage.setItem(\'windyKey\',$(\'wkey2\').value.trim());windyCams(window._camX)">Shrani</button></div></div>'; return; }
     g.innerHTML = '<div class="hint" style="margin-top:8px">Nalagam kamere...</div>';
     try {
       const r = await fetch("https://api.windy.com/webcams/api/v3/webcams?lang=sl&limit=24&include=images,location,urls&nearby=" + x.latitude + "," + x.longitude + ",30", { headers: { "x-windy-api-key": key } });
