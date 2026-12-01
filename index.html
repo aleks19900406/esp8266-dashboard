@@ -96,6 +96,10 @@
   .nav { display:flex; gap:4px; margin:16px 0 4px; background:var(--card2); padding:4px; border-radius:24px; position:sticky; top:8px; z-index:20; backdrop-filter:blur(8px); }
   .nb { flex:1; background:transparent; border:0; color:var(--mute); padding:10px 8px; border-radius:20px; cursor:pointer; font-size:14px; }
   .nb.active { background:var(--accent); color:#04202b; font-weight:600; }
+  .camgrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:10px; margin-top:10px; }
+  .camc { display:block; border-radius:14px; overflow:hidden; background:rgba(20,30,50,.6); color:#fff; text-decoration:none; font-size:13px; }
+  .camc img { width:100%; aspect-ratio:16/10; object-fit:cover; display:block; background:#223; }
+  .camc span { display:block; padding:6px 10px; }
   .pg[hidden] { display:none; }
   details.set { margin-top:12px; }
   details.set > summary { cursor:pointer; list-style:none; font-size:14px; text-transform:uppercase; letter-spacing:1.5px; color:var(--mute); padding:10px 4px; font-weight:600; }
@@ -286,6 +290,10 @@
     <div class="hint" id="wifiMsg">ESP odpre omrežje <b>ESP-Temperatura</b> (geslo <b>temperatura</b>) za 5 min. Poveži se nanj s telefonom ali računalnikom, odpri <b>192.168.4.1</b> in izberi omrežje. Ukaz se izvede ob naslednjem zbujanju (do 10 min).</div>
   </div></details>
 
+  <details class="set"><summary>Kamere (Windy API ključ)</summary><div class="card">
+    <div class="hint">Brezplačen ključ: api.windy.com/webcams → API Keys. Shranjen je samo v tem brskalniku.</div>
+    <div class="row"><input id="wkey" placeholder="Windy Webcams API ključ" style="flex:1"><button class="btn" onclick="localStorage.setItem('windyKey',$('wkey').value.trim());$('wkey').value='';alert('Shranjeno')">Shrani</button></div>
+  </div></details>
   <details class="set"><summary>Podatki</summary><div class="card">
     <div class="btns" style="margin-top:0">
       <button class="btn ghost" onclick="exportCsv('h')">&#11015; CSV (urni podatki)</button>
@@ -1001,8 +1009,24 @@
     if (x.country_code === "SI" || !x.country_code)
       html += '<div class="hint" style="margin-bottom:8px">Promet.si ne dovoli vdelave ali prenosa kamer v aplikacijo. Gumb odpre njihovo stran z vsemi kamerami; ime kraja <b>' + x.name + '</b> se kopira – prilepi ga v iskalno polje.</div>' +
         '<button class="btn" onclick="camGo(\'promet\')">🛣️ Odpri vse kamere na Promet.si</button> <button class="btn ghost" onclick="camGo(\'dars\')">DARS kamere</button> ';
-    html += '<div style="margin-top:8px">' + links + '</div></div>';
+    html += '<div style="margin-top:8px">' + links + '</div></div><div id="camGrid"></div>';
     $("camOut").innerHTML = html;
+    windyCams(x);
+  }
+  async function windyCams(x) {
+    const key = localStorage.getItem("windyKey"), g = $("camGrid");
+    if (!key) { g.innerHTML = '<div class="hint" style="margin-top:8px">Za kamere kar v aplikaciji vnesi Windy API ključ v Nastavitve → Kamere.</div>'; return; }
+    g.innerHTML = '<div class="hint" style="margin-top:8px">Nalagam kamere...</div>';
+    try {
+      const r = await fetch("https://api.windy.com/webcams/api/v3/webcams?lang=sl&limit=24&include=images,location,urls&nearby=" + x.latitude + "," + x.longitude + ",30", { headers: { "x-windy-api-key": key } });
+      if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? "Ključ ni veljaven." : "Napaka " + r.status);
+      const j = await r.json(), list = j.webcams || [];
+      g.innerHTML = list.length ? '<div class="camgrid">' + list.map(c => {
+        const im = c.images && c.images.current ? (c.images.current.preview || c.images.current.thumbnail) : "";
+        const url = c.urls && c.urls.detail ? c.urls.detail : "https://www.windy.com/webcams/" + c.webcamId;
+        return '<a class="camc" target="_blank" rel="noopener" href="' + url + '"><img loading="lazy" src="' + im + '" alt=""><span>' + (c.title || "") + '</span></a>';
+      }).join("") + '</div>' : '<div class="hint" style="margin-top:8px">V bližini ni kamer.</div>';
+    } catch (e) { g.innerHTML = '<div class="hint" style="margin-top:8px">Kamer ni bilo mogoče naložiti: ' + e.message + '</div>'; }
   }
   $("camIn").addEventListener("keydown", e => { if (e.key === "Enter") camSearch(); });
 
