@@ -992,22 +992,37 @@
     const p = W.place; if (!p) return;
     $("wxCond").innerHTML = await condHtml({ latitude: p.lat, longitude: p.lon });
   }
-  const LOCAL_CAMS = {
-    lasko: [
-      { t: "Laško – staro mestno jedro", hls: "https://ub1.z-orbit.si:8082/hls/most_01.m3u8" },
-      { t: "Laško – krožišče", hls: "https://ub1.z-orbit.si:8082/hls/most_02.m3u8" }
-    ]
-  };
-  const nzs = s => (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/^(mestna )?obcina /, "");
+  const A = "https://meteo.arso.gov.si/uploads/probase/www/observ/webcam/";
+  const arso = (n, t, lat, lon) => ({ t: "ARSO " + t + " (osveži se vsakih ~10 min)", img: A + n + "_dir/siwc_" + n + "_n_latest.jpg", lat, lon });
+  const DARS = "https://kamere.dars.si/kamere/";
+  const LOCAL_CAMS = [
+    { t: "Laško – staro mestno jedro", hls: "https://ub1.z-orbit.si:8082/hls/most_01.m3u8", lat: 46.154, lon: 15.236 },
+    { t: "Laško – krožišče", hls: "https://ub1.z-orbit.si:8082/hls/most_02.m3u8", lat: 46.154, lon: 15.236 },
+    arso("CELJE_MEDLOG", "Celje Medlog", 46.245, 15.275),
+    arso("CELJE", "Celje", 46.23, 15.26),
+    { t: "DARS Celje – baza", img: DARS + "Baza_Konjice/Celje_SD.jpg", lat: 46.23, lon: 15.27 },
+    { t: "Celje – Mariborska cesta", img: DARS + "drsi_cuvpkamere/Celje_Mariborska_(TU%C5%A0).jpeg", lat: 46.24, lon: 15.28 },
+    { t: "Celje – Mariborska / Dečkova", img: DARS + "drsi_cuvpkamere/Celje_Mariborska_De%C4%8Dkova_Be%C5%BEigrajska_VN1.jpeg", lat: 46.24, lon: 15.28 },
+    { t: "Arclin Ljubečna I", img: DARS + "drsi_cuvpkamere/Arclin_Ljube%C4%8Dna_VN-1.jpeg", lat: 46.25, lon: 15.3 },
+    { t: "Arclin Ljubečna II", img: DARS + "drsi_cuvpkamere/Arclin_Ljube%C4%8Dna_VN-2.jpeg", lat: 46.25, lon: 15.3 },
+    arso("KOPER_MARKOVEC", "Koper Markovec", 45.55, 13.73),
+    arso("POSTOJNA", "Postojna", 45.77, 14.2),
+    arso("LISCA", "Lisca", 46.07, 15.28),
+    arso("VOGEL", "Vogel", 46.26, 13.84)
+  ];
+  const kmDist = (a, b, c, d) => { const r = Math.PI / 180, x = (c - a) * r, y = (d - b) * r * Math.cos(a * r); return 6371 * Math.sqrt(x * x + y * y); };
   function playHls(v, src) {
     if (window.Hls && Hls.isSupported()) { const h = new Hls(); h.loadSource(src); h.attachMedia(v); h.on(Hls.Events.MANIFEST_PARSED, () => v.play().catch(() => {})); }
     else if (v.canPlayType("application/vnd.apple.mpegurl")) { v.src = src; v.play().catch(() => {}); }
   }
   function localCams(x) {
-    const list = LOCAL_CAMS[nzs(x.name)];
-    if (!list) return "";
-    return '<div class="camgrid">' + list.map((c, i) => '<div class="camc"><video class="lv" data-src="' + c.hls + '" muted playsinline controls style="width:100%;aspect-ratio:16/10;background:#000;display:block"></video><span>🔴 ' + c.t + '</span></div>').join("") + '</div>';
+    const list = LOCAL_CAMS.filter(c => kmDist(x.latitude, x.longitude, c.lat, c.lon) <= 12);
+    if (!list.length) return "";
+    return '<div class="camgrid">' + list.map(c => c.hls
+      ? '<div class="camc"><video class="lv" data-src="' + c.hls + '" muted playsinline controls style="width:100%;aspect-ratio:16/10;background:#000;display:block"></video><span>🔴 ' + c.t + '</span></div>'
+      : '<a class="camc" target="_blank" rel="noopener" href="' + c.img + '"><img class="li" data-src="' + c.img + '" src="' + c.img + '?t=' + Date.now() + '" alt=""><span>' + c.t + '</span></a>').join("") + '</div>';
   }
+  setInterval(() => document.querySelectorAll("img.li").forEach(i => { i.src = i.dataset.src + "?t=" + Date.now(); }), 60000);
   async function camPick(i) {
     const x = window._cam[i];
     window._camX = x;
