@@ -957,20 +957,20 @@
     if (!q) return;
     $("camRes").innerHTML = '<div class="hint">Iščem...</div>';
     try {
-      const [j, nm] = await Promise.all([
-        fetch("https://geocoding-api.open-meteo.com/v1/search?count=6&language=sl&format=json&name=" + encodeURIComponent(q)).then(r => r.json()).catch(() => ({})),
-        fetch("https://nominatim.openstreetmap.org/search?format=json&limit=8&accept-language=sl&q=" + encodeURIComponent(q)).then(r => r.json()).catch(() => [])
-      ]);
-      const res = (j.results || []).slice();
+      const enc = encodeURIComponent(q);
+      const g = cc => fetch("https://geocoding-api.open-meteo.com/v1/search?count=6&language=sl&format=json" + (cc ? "&countryCode=SI" : "") + "&name=" + enc).then(r => r.json()).catch(() => ({}));
+      const nmq = cc => fetch("https://nominatim.openstreetmap.org/search?format=json&limit=8&accept-language=sl" + (cc ? "&countrycodes=si" : "") + "&q=" + enc).then(r => r.json()).catch(() => []);
+      const [jsi, jw, nsi, nw] = await Promise.all([g(true), g(false), nmq(true), nmq(false)]);
+      const res = [];
+      const add = r => { if (!res.some(o => kmDist(o.latitude, o.longitude, r.latitude, r.longitude) < 3)) res.push(r); };
       const okCls = /^(place|natural|tourism|boundary|landuse|leisure|aerialway|piste)$/;
-      (nm || []).filter(n => okCls.test(n.class) && n.class !== "building").forEach(n => {
-        const lat = +n.lat, lon = +n.lon;
-        if (res.some(r => kmDist(r.latitude, r.longitude, lat, lon) < 3)) return;
-        const p = (n.display_name || "").split(", ");
-        res.push({ name: n.name || p[0], latitude: lat, longitude: lon, admin1: p.slice(1, 3).join(", "), country: p[p.length - 1] });
-      });
-      const si = r => (r.country === "Slovenija" || r.country_code === "SI") ? 0 : 1;
-      window._cam = res.sort((a, b) => si(a) - si(b)).slice(0, 10);
+      const fromNm = n => { const p = (n.display_name || "").split(", "); return { name: n.name || p[0], latitude: +n.lat, longitude: +n.lon, admin1: p.slice(1, 3).join(", "), country: p[p.length - 1] }; };
+      const nmOk = a => (a || []).filter(n => okCls.test(n.class)).map(fromNm);
+      (jsi.results || []).forEach(add);
+      nmOk(nsi).forEach(add);
+      (jw.results || []).forEach(add);
+      nmOk(nw).forEach(add);
+      window._cam = res.slice(0, 12);
       $("camRes").innerHTML = window._cam.length ? window._cam.map((x, i) =>
         '<button class="btn ghost sm" onclick="camPick(' + i + ')">' + x.name + (x.admin1 ? ", " + x.admin1 : "") + (x.country ? " (" + x.country + ")" : "") + '</button>').join("")
         : '<div class="hint">Ni najdeno.</div>';
