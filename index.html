@@ -991,26 +991,11 @@
     const p = W.place; if (!p) return;
     $("wxCond").innerHTML = await condHtml({ latitude: p.lat, longitude: p.lon });
   }
-  function camGo(kind) {
-    const n = window._camName || "";
-    if (n && navigator.clipboard) navigator.clipboard.writeText(n).catch(() => {});
-    const u = kind === "promet" ? "https://www.promet.si/sl/kamere" : kind === "dars" ? "https://www.dars.si/Dokumenti/Kamere_295.aspx" : "";
-    window.open(u, "_blank", "noopener");
-  }
   async function camPick(i) {
     const x = window._cam[i];
-    window._camName = x.name; window._camX = x;
+    window._camX = x;
     $("camRes").innerHTML = "";
-    const lnk = (t, u) => '<a class="btn ghost sm" target="_blank" rel="noopener" href="' + u + '">' + t + '</a> ';
-    let links = lnk("📷 Windy kamere (zemljevid)", "https://www.windy.com/-Webcams-webcams?" + x.latitude + "," + x.longitude + ",11") +
-      lnk("📷 Spletne kamere", "https://www.google.com/search?q=" + encodeURIComponent("webcam " + x.name)) +
-      lnk("⛷️ Smučišče kamere", "https://www.google.com/search?q=" + encodeURIComponent(x.name + " smučišče kamere snežne razmere"));
-    let html = '<h2>Kamere: ' + x.name + '</h2><div class="card">';
-    if (x.country_code === "SI" || !x.country_code)
-      html += '<div class="hint" style="margin-bottom:8px">Promet.si ne dovoli vdelave ali prenosa kamer v aplikacijo. Gumb odpre njihovo stran z vsemi kamerami; ime kraja <b>' + x.name + '</b> se kopira – prilepi ga v iskalno polje.</div>' +
-        '<button class="btn" onclick="camGo(\'promet\')">🛣️ Odpri vse kamere na Promet.si</button> <button class="btn ghost" onclick="camGo(\'dars\')">DARS kamere</button> ';
-    html += '<div style="margin-top:8px">' + links + '</div></div><div id="camGrid"></div>';
-    $("camOut").innerHTML = html;
+    $("camOut").innerHTML = '<h2>Kamere: ' + x.name + '</h2><div id="camGrid"></div>';
     windyCams(x);
   }
   async function windyCams(x) {
