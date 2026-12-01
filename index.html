@@ -155,6 +155,7 @@
     <div style="height:220px;position:relative;margin-top:8px"><canvas id="hchart"></canvas></div>
     <div class="grid" id="wxMore" style="margin-top:12px"></div>
     <div id="wxProfile"></div>
+    <div id="wxFog"></div>
   </div>
 
   </div>
@@ -598,7 +599,7 @@
       const u = "https://api.open-meteo.com/v1/forecast?latitude=" + p.lat + "&longitude=" + p.lon +
         "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day,precipitation,surface_pressure" +
         "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,sunrise,sunset,uv_index_max" +
-        "&hourly=temperature_2m,precipitation_probability,cloud_cover_low," + PL.map(p => "temperature_" + p + "hPa,relative_humidity_" + p + "hPa,geopotential_height_" + p + "hPa").join(",") +
+        "&hourly=temperature_2m,relative_humidity_2m,visibility,precipitation_probability,cloud_cover_low," + PL.map(p => "temperature_" + p + "hPa,relative_humidity_" + p + "hPa,geopotential_height_" + p + "hPa").join(",") +
         "&timezone=auto&forecast_days=3";
       const r = await fetch(u);
       if (!r.ok) throw new Error(r.status);
@@ -627,7 +628,7 @@
       tile("Sončni zahod", hh(d.daily.sunset && d.daily.sunset[0]) + " &#127751;") +
       tile("UV indeks (max)", uv == null ? "--" : fmt(uv)) +
       tile("Tlak", cu.surface_pressure == null ? "--" : Math.round(cu.surface_pressure) + "<small> hPa</small>");
-    renderHourly(); renderProfile();    $("fc").innerHTML = d.daily.time.map((ds, i) => {
+    renderHourly(); renderProfile(); renderFogHours();    $("fc").innerHTML = d.daily.time.map((ds, i) => {
       const w = wxInfo(d.daily.weather_code[i], true), col = skyColors(w.kind, true);
       const dt = new Date(ds + "T12:00:00");
       const name = i === 0 ? "Danes" : i === 1 ? "Jutri" : dt.toLocaleDateString("sl-SI", { weekday: "long" });
@@ -674,6 +675,35 @@
       '<div class="card" style="margin-bottom:8px">' + msg + '</div>' +
       '<table><thead><tr><th>Višina</th><th>Temp.</th><th>Vlaga</th><th>Stanje</th></tr></thead><tbody>' + rows + '</tbody></table>' +
       '<div class="hint">Ocena iz modela Open-Meteo (vlaga &ge; 90 % = oblak). Natančnost je približno &plusmn;200 m. Če je zgoraj toplejše kot spodaj, gre za temperaturni obrat (inverzijo): v dolini megla, na hribu sonce.</div>';
+  }
+
+  function renderFogHours() {
+    const d = W.data, el = $("wxFog");
+    if (!d || !d.hourly) return;
+    const H = d.hourly, ground = d.elevation || 0, cl = r => r >= 90, r50 = v => Math.round(v / 50) * 50;
+    let i0 = H.time.findIndex(t => t >= d.current.time.slice(0, 13) + ":00");
+    if (i0 < 0) i0 = 0;
+    const rows = [];
+    for (let i = i0; i < Math.min(i0 + 9, H.time.length); i++) {
+      const lv = PL.map(p => ({ h: H["geopotential_height_" + p + "hPa"][i], rh: H["relative_humidity_" + p + "hPa"][i] }))
+        .filter(x => x.h != null && x.rh != null && x.h > ground + 30).sort((a, b) => a.h - b.h);
+      const fog = (H.visibility[i] != null && H.visibility[i] < 1000) || H.relative_humidity_2m[i] >= 97;
+      const all = [{ h: ground, rh: fog ? 100 : H.relative_humidity_2m[i] }].concat(lv);
+      const b = all.findIndex(x => cl(x.rh));
+      let txt, sun;
+      if (b < 0) { txt = "ni nizke plasti"; sun = ground + " m"; }
+      else {
+        let k = b; while (k + 1 < all.length && cl(all[k + 1].rh)) k++;
+        const base = b === 0 ? ground : Math.round((all[b - 1].h + all[b].h) / 2);
+        const top = k + 1 < all.length ? Math.round((all[k].h + all[k + 1].h) / 2) : null;
+        txt = (b === 0 ? "megla/oblaki od tal" : "oblaki od " + r50(base) + " m") + (top == null ? " do &gt; " + r50(all[k].h) + " m" : " do " + r50(top) + " m");
+        sun = top == null ? "ne" : "nad " + r50(top) + " m";
+      }
+      rows.push('<tr><td>' + H.time[i].slice(11, 16) + (i === i0 ? ' (zdaj)' : '') + '</td><td style="text-align:left">' + txt + '</td><td>' + sun + '</td><td>' + Math.round(H.cloud_cover_low[i]) + ' %</td></tr>');
+    }
+    el.innerHTML = '<div class="k" style="margin:16px 0 8px;color:var(--mute);font-size:12px;text-transform:uppercase;letter-spacing:1px">Napoved megle in oblakov za 8 ur</div>' +
+      '<table><thead><tr><th>Ura</th><th>Plast megle / oblakov</th><th>Sonce</th><th>Nizki oblaki</th></tr></thead><tbody>' + rows.join("") + '</tbody></table>' +
+      '<div class="hint">&bdquo;Sonce&ldquo; = višina, od katere navzgor je po modelu jasno. Višine so zaokrožene na 50 m, natančnost približno &plusmn;200 m.</div>';
   }
 
   let hchart = null;
