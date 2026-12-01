@@ -237,8 +237,14 @@
   // ---------- podatki ----------
   // urni zapisi [ts, avg, min, max, teža v urah]: shranjeni + še ne zaključene ure iz 10-min zapisov
   function hourlyRows(from) {
-    const lastH = S.h.length ? S.h[S.h.length - 1][0] : 0;
-    const out = S.h.filter(r => r[0] >= from).map(r => [r[0], r[1], r[2], r[3], 1]);
+    const byHour = {};
+    S.h.forEach(r => {
+      if (r[0] < from || r[0] < 100000) return;
+      const a = byHour[r[0]] || (byHour[r[0]] = { s: 0, n: 0, mn: 1e9, mx: -1e9 });
+      a.s += r[1]; a.n++; a.mn = Math.min(a.mn, r[2]); a.mx = Math.max(a.mx, r[3]);
+    });
+    const out = Object.keys(byHour).sort((x, y) => x - y).map(k => { const a = byHour[k]; return [+k, a.s / a.n, a.mn, a.mx, 1]; });
+    const lastH = out.length ? out[out.length - 1][0] : 0;
     const agg = {};
     const src = S.m.concat(S.cur ? [S.cur] : []);
     src.forEach(r => {
