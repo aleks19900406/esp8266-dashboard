@@ -310,6 +310,7 @@
 </div>
 
 <script src="https://unpkg.com/mqtt@5/dist/mqtt.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
 <script src="https://cdn.jsdelivr.net/npm/hammerjs@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3"></script>
@@ -991,11 +992,28 @@
     const p = W.place; if (!p) return;
     $("wxCond").innerHTML = await condHtml({ latitude: p.lat, longitude: p.lon });
   }
+  const LOCAL_CAMS = {
+    lasko: [
+      { t: "Laško – staro mestno jedro", hls: "https://ub1.z-orbit.si:8082/hls/most_01.m3u8" },
+      { t: "Laško – krožišče", hls: "https://ub1.z-orbit.si:8082/hls/most_02.m3u8" }
+    ]
+  };
+  const nzs = s => (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/^(mestna )?obcina /, "");
+  function playHls(v, src) {
+    if (window.Hls && Hls.isSupported()) { const h = new Hls(); h.loadSource(src); h.attachMedia(v); h.on(Hls.Events.MANIFEST_PARSED, () => v.play().catch(() => {})); }
+    else if (v.canPlayType("application/vnd.apple.mpegurl")) { v.src = src; v.play().catch(() => {}); }
+  }
+  function localCams(x) {
+    const list = LOCAL_CAMS[nzs(x.name)];
+    if (!list) return "";
+    return '<div class="camgrid">' + list.map((c, i) => '<div class="camc"><video class="lv" data-src="' + c.hls + '" muted playsinline controls style="width:100%;aspect-ratio:16/10;background:#000;display:block"></video><span>🔴 ' + c.t + '</span></div>').join("") + '</div>';
+  }
   async function camPick(i) {
     const x = window._cam[i];
     window._camX = x;
     $("camRes").innerHTML = "";
-    $("camOut").innerHTML = '<h2>Kamere: ' + x.name + '</h2><div id="camGrid"></div>';
+    $("camOut").innerHTML = '<h2>Kamere: ' + x.name + '</h2>' + localCams(x) + '<div id="camGrid"></div>';
+    document.querySelectorAll("#camOut video.lv").forEach(v => playHls(v, v.dataset.src));
     windyCams(x);
   }
   async function windyCams(x) {
