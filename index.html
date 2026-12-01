@@ -154,6 +154,7 @@
     <div class="k" style="margin-top:16px;color:var(--mute);font-size:12px;text-transform:uppercase;letter-spacing:1px">Naslednjih 24 ur</div>
     <div style="height:220px;position:relative;margin-top:8px"><canvas id="hchart"></canvas></div>
     <div class="grid" id="wxMore" style="margin-top:12px"></div>
+    <div id="wxProfile"></div>
   </div>
 
   </div>
@@ -597,7 +598,7 @@
       const u = "https://api.open-meteo.com/v1/forecast?latitude=" + p.lat + "&longitude=" + p.lon +
         "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day,precipitation,surface_pressure" +
         "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,sunrise,sunset,uv_index_max" +
-        "&hourly=temperature_2m,precipitation_probability" +
+        "&hourly=temperature_2m,precipitation_probability,cloud_cover_low," + PL.map(p => "temperature_" + p + "hPa,relative_humidity_" + p + "hPa,geopotential_height_" + p + "hPa").join(",") +
         "&timezone=auto&forecast_days=3";
       const r = await fetch(u);
       if (!r.ok) throw new Error(r.status);
@@ -626,8 +627,7 @@
       tile("Sončni zahod", hh(d.daily.sunset && d.daily.sunset[0]) + " &#127751;") +
       tile("UV indeks (max)", uv == null ? "--" : fmt(uv)) +
       tile("Tlak", cu.surface_pressure == null ? "--" : Math.round(cu.surface_pressure) + "<small> hPa</small>");
-    renderHourly();
-    $("fc").innerHTML = d.daily.time.map((ds, i) => {
+    renderHourly(); renderProfile();    $("fc").innerHTML = d.daily.time.map((ds, i) => {
       const w = wxInfo(d.daily.weather_code[i], true), col = skyColors(w.kind, true);
       const dt = new Date(ds + "T12:00:00");
       const name = i === 0 ? "Danes" : i === 1 ? "Jutri" : dt.toLocaleDateString("sl-SI", { weekday: "long" });
@@ -638,6 +638,42 @@
         '<div class="dt">' + Math.round(d.daily.temperature_2m_max[i]) + '&deg; <small>/ ' + Math.round(d.daily.temperature_2m_min[i]) + '&deg;</small></div>' +
         '<div class="dx">&#128167; ' + fmt(d.daily.precipitation_sum[i]) + ' mm' + (pp != null ? ' (' + pp + ' %)' : '') + ' &nbsp; &#128168; ' + Math.round(d.daily.wind_speed_10m_max[i]) + ' km/h</div></div>';
     }).join("");
+  }
+
+  const PL = [1000, 975, 950, 925, 900, 850, 800, 750, 700];
+  function renderProfile() {
+    const d = W.data, el = $("wxProfile");
+    if (!d || !d.hourly) return;
+    let i = d.hourly.time.findIndex(t => t >= d.current.time.slice(0, 13) + ":00");
+    if (i < 0) i = 0;
+    const ground = d.elevation || 0, H = d.hourly;
+    const lv = PL.map(p => ({ h: H["geopotential_height_" + p + "hPa"] && H["geopotential_height_" + p + "hPa"][i], rh: H["relative_humidity_" + p + "hPa"][i], t: H["temperature_" + p + "hPa"][i] }))
+      .filter(x => x.h != null && x.rh != null && x.h > ground + 30).sort((a, b) => a.h - b.h);
+    if (!lv.length) { el.innerHTML = ""; return; }
+    const low = H.cloud_cover_low ? H.cloud_cover_low[i] : 0, code = d.current.weather_code;
+    const foggy = code === 45 || code === 48;
+    const cl = r => r >= 90;
+    const all = [{ h: ground, rh: d.current.relative_humidity_2m + (foggy ? 30 : 0) }].concat(lv);
+    const b = all.findIndex(x => cl(x.rh));
+    const r50 = v => Math.round(v / 50) * 50;
+    let msg;
+    if (b < 0) msg = low >= 60 ? "Nizka oblačnost je tanka, vendar prisotna; na hribu bo verjetno <b>sonce</b>." : "Oblačne plasti ni, v višinah je verjetno <b>sončno</b>.";
+    else {
+      let k = b;
+      while (k + 1 < all.length && cl(all[k + 1].rh)) k++;
+      const base = b === 0 ? ground : Math.round((all[b - 1].h + all[b].h) / 2);
+      const top = k + 1 < all.length ? Math.round((all[k].h + all[k + 1].h) / 2) : null;
+      if (top == null) msg = "Oblačno vse do vsaj <b>" + r50(all[k].h) + " m</b>, sonca na hribu verjetno ne bo.";
+      else msg = (b === 0 ? (foggy ? "Megla" : "Oblačnost") + " sega od tal do približno <b>" : "Oblačna plast je približno med <b>" + r50(base) + " m in ") + r50(top) + " m</b>. Nad <b>" + r50(top) + " m</b> je verjetno <b>sonce</b>.";
+    }
+    const rows = [{ h: ground, t: d.current.temperature_2m, rh: d.current.relative_humidity_2m, g: 1 }].concat(lv).map(x => {
+      const ic = x.rh >= 90 ? "&#9729;&#65039; oblačno/megla" : x.rh >= 75 ? "&#127780;&#65039; rahlo" : "&#9728;&#65039; jasno";
+      return '<tr><td>' + Math.round(x.h) + ' m' + (x.g ? ' (kraj)' : '') + '</td><td>' + fmt(x.t) + ' &deg;C</td><td>' + Math.round(x.rh) + ' %</td><td style="text-align:left">' + ic + '</td></tr>';
+    }).join("");
+    el.innerHTML = '<div class="k" style="margin:16px 0 8px;color:var(--mute);font-size:12px;text-transform:uppercase;letter-spacing:1px">Megla in sonce po višini</div>' +
+      '<div class="card" style="margin-bottom:8px">' + msg + '</div>' +
+      '<table><thead><tr><th>Višina</th><th>Temp.</th><th>Vlaga</th><th>Stanje</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+      '<div class="hint">Ocena iz modela Open-Meteo (vlaga &ge; 90 % = oblak). Natančnost je približno &plusmn;200 m. Če je zgoraj toplejše kot spodaj, gre za temperaturni obrat (inverzijo): v dolini megla, na hribu sonce.</div>';
   }
 
   let hchart = null;
