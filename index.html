@@ -570,10 +570,10 @@
       '<span><b style="background:#475577"></b>Ostalo</span>';
     $("thHot").innerHTML = "&gt;" + cfg.hot + "&deg;C";
     $("thCold").innerHTML = "&lt;" + cfg.cold + "&deg;C";
-    renderDays();
+    renderHistDays();
   }
 
-  function renderDays() {
+  function renderHistDays() {
     const rows = hourlyRows(Math.max(loc.histFrom, nowS() - 14 * 86400));
     const days = {};
     rows.forEach(r => {
