@@ -96,6 +96,8 @@
   .nav { display:flex; gap:4px; margin:16px 0 4px; background:var(--card2); padding:4px; border-radius:24px; position:sticky; top:8px; z-index:20; backdrop-filter:blur(8px); }
   .nb { flex:1; background:transparent; border:0; color:var(--mute); padding:10px 8px; border-radius:20px; cursor:pointer; font-size:14px; }
   .nb.active { background:var(--accent); color:#04202b; font-weight:600; }
+  .nb.gear { flex:none; margin-left:auto; width:40px; height:40px; padding:0; font-size:22px; line-height:40px; background:var(--card2); color:var(--text); }
+  .nb.gear.active { background:var(--accent); color:#04202b; }
   .camgrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:10px; margin-top:10px; }
   .camc { display:block; border-radius:14px; overflow:hidden; background:rgba(20,30,50,.6); color:#fff; text-decoration:none; font-size:13px; }
   .camc img { width:100%; aspect-ratio:16/10; object-fit:cover; display:block; background:#223; }
@@ -122,6 +124,7 @@
   <header>
     <h1>&#127777; Vremenska postaja</h1>
     <span class="pill" id="status"><i></i><span id="stxt">povezovanje...</span></span>
+    <button class="nb gear" data-p="nastavitve" title="Nastavitve" aria-label="Nastavitve">&#9881;</button>
   </header>
 
   <section class="hero" id="hero">
@@ -140,7 +143,6 @@
     <button class="nb" data-p="dodatno">Dodatno</button>
     <button class="nb" data-p="kamere">Kamere</button>
     <button class="nb" data-p="karta">Zemljevid</button>
-    <button class="nb" data-p="nastavitve">Nastavitve</button>
   </nav>
 
   <div class="pg" id="pg-pregled">
@@ -209,7 +211,7 @@
     <h2>Windy</h2>
     <div class="row" id="wOv" style="margin:6px 0;flex-wrap:wrap"></div>
     <iframe id="wFrame" class="mapf" loading="lazy"></iframe>
-    <h2>Kamere, radar in satelit</h2>
+    <h2>Radar in satelit</h2>
     <div class="row" style="margin:6px 0;flex-wrap:wrap">
       <button class="btn ghost sm" id="rvR" onclick="rvMode('radar')">Radar</button>
       <button class="btn ghost sm" id="rvS" onclick="rvMode('sat')">Satelit</button>
@@ -660,10 +662,10 @@
   }
   bindTabs("rangeTabs", v => { range = v; if (chart) chart.resetZoom(); renderChart(); });
   bindTabs("periodTabs", v => { period = v; renderAnalysis(); });
-  $("nav").addEventListener("click", e => {
+  document.addEventListener("click", e => {
     const b = e.target.closest(".nb");
     if (!b) return;
-    [...$("nav").children].forEach(x => x.classList.toggle("active", x === b));
+    document.querySelectorAll(".nb").forEach(x => x.classList.toggle("active", x === b));
     document.querySelectorAll(".pg").forEach(p => p.hidden = p.id !== "pg-" + b.dataset.p);
     localStorage.setItem("tab", b.dataset.p);
     if (b.dataset.p === "grafi") { renderChart(); if (chart) chart.resize(); }
