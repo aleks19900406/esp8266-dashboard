@@ -1282,7 +1282,7 @@
     const x = M.x; if (!x) return;
     document.querySelectorAll("#wOv button").forEach(b => b.classList.toggle("ghost", b.dataset.o !== M.ov));
     $("wFrame").src = "https://embed.windy.com/embed2.html?lat=" + x.latitude + "&lon=" + x.longitude + "&detailLat=" + x.latitude + "&detailLon=" + x.longitude +
-      "&zoom=9&level=surface&overlay=" + M.ov + "&product=ecmwf&menu=&message=true&marker=true&calendar=now&type=map&location=coordinates&detail=true&metricWind=km%2Fh&metricTemp=%C2%B0C";
+      "&zoom=9&level=surface&overlay=" + M.ov + "&product=ecmwf&menu=&message=true&marker=true&calendar=now&type=map&location=coordinates&detail=false&metricWind=km%2Fh&metricTemp=%C2%B0C";
   }
   function mapPick(x) {
     M.x = x; localStorage.setItem("mapPlace", JSON.stringify({ name: x.name, latitude: x.latitude, longitude: x.longitude }));
