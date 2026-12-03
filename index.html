@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Vremenska postaja</title>
+<title>Temperatura doma</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0b1220">
 <link rel="icon" href="icon.svg">
@@ -122,7 +122,7 @@
 </svg></div>
 <div class="wrap">
   <header>
-    <h1>&#127777; Vremenska postaja</h1>
+    <h1>&#127777; Temperatura doma</h1>
     <span class="pill" id="status"><i></i><span id="stxt">povezovanje...</span></span>
     <button class="nb gear" data-p="nastavitve" title="Nastavitve" aria-label="Nastavitve">&#9881;</button>
   </header>
@@ -130,7 +130,7 @@
   <section class="hero" id="hero">
     <canvas id="fx"></canvas>
     <div class="place" id="heroPlace"></div>
-    <div class="label">Izmerjeno na postaji (zunaj)</div>
+    <div class="label">Notranja temperatura (bivalni prostor)</div>
     <div class="big"><span id="temp">--</span><small>&deg;C</small></div>
     <div class="sub" id="trend">Trend: ...</div>
     <div class="mood" id="mood">...</div>
@@ -960,7 +960,7 @@
     document.body.style.setProperty("--sky", "linear-gradient(180deg," + col[0] + "," + col[1] + ")");
     $("mood").textContent = info.icon + " " + info.label;
     let line = W.place.name + ": " + fmt(cu.temperature_2m) + " \u00B0C (občutek " + fmt(cu.apparent_temperature) + " \u00B0C) \u2022 vlaga " + Math.round(cu.relative_humidity_2m) + " % \u2022 veter " + Math.round(cu.wind_speed_10m) + " km/h";
-    if (S.temp != null) { const df = S.temp - cu.temperature_2m; line += " \u2022 postaja " + (df > 0 ? "+" : "") + df.toFixed(1) + " \u00B0C"; }
+    if (S.temp != null) { const df = S.temp - cu.temperature_2m; line += " \u2022 notri " + (df > 0 ? "+" : "") + df.toFixed(1) + " \u00B0C vs. zunaj"; }
     $("wxLine").textContent = line;
     if (fx.kind !== info.kind || fx.day !== info.day) fxInit(info.kind, info.day);
   }
