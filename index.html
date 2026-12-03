@@ -98,6 +98,7 @@
   .nb.active { background:var(--accent); color:#04202b; font-weight:600; }
   .nb.gear { flex:none; margin-left:auto; width:40px; height:40px; padding:0; font-size:22px; line-height:40px; background:var(--card2); color:var(--text); }
   .nb.gear.active { background:var(--accent); color:#04202b; }
+  body.noin #inHero, body.noin #inStats, body.noin #cardsNote, body.noin .nb[data-p=grafi], body.noin .nb[data-p=dodatno], body.noin #pg-grafi, body.noin #pg-dodatno, body.noin #status { display:none !important; }
   .camgrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:10px; margin-top:10px; }
   .camc { display:block; border-radius:14px; overflow:hidden; background:rgba(20,30,50,.6); color:#fff; text-decoration:none; font-size:13px; }
   .camc img { width:100%; aspect-ratio:16/10; object-fit:cover; display:block; background:#223; }
@@ -143,7 +144,7 @@
   </nav>
 
   <div class="pg" id="pg-pregled">
-  <div class="grid">
+  <div class="grid" id="inStats">
     <div class="card"><div class="k">Min danes</div><div class="v cold" id="smin">--<small> &deg;C</small></div></div>
     <div class="card"><div class="k">Max danes</div><div class="v hot" id="smax">--<small> &deg;C</small></div></div>
     <div class="card"><div class="k">Povprečje danes</div><div class="v" id="savg">--<small> &deg;C</small></div></div>
@@ -328,6 +329,10 @@
     <div class="hint" id="wifiMsg">ESP odpre omrežje <b>ESP-Temperatura</b> (geslo <b>temperatura</b>) za 5 min. Poveži se nanj s telefonom ali računalnikom, odpri <b>192.168.4.1</b> in izberi omrežje. Ukaz se izvede ob naslednjem zbujanju (do 10 min).</div>
   </div></details>
 
+  <details class="set"><summary>Notranja temperatura</summary><div class="card">
+    <label class="row" style="cursor:pointer"><span>Prikaži notranjo temperaturo (senzor ESP)</span><input type="checkbox" id="inOn" onchange="setIndoor(this.checked)" style="width:22px;height:22px"></label>
+    <div class="hint">Izklopi, če aplikacijo uporablja nekdo brez senzorja: skrije notranjo temperaturo, statistiko, grafe in analizo. Ostanejo vreme, kamere in zemljevid.</div>
+  </div></details>
   <details class="set"><summary>Kamere (Windy API ključ)</summary><div class="card">
     <div class="hint">Brezplačen ključ: api.windy.com/webcams → API Keys. Shranjen je samo v tem brskalniku.</div>
     <div class="row"><input id="wkey" placeholder="Windy Webcams API ključ" style="flex:1"><button class="btn" onclick="localStorage.setItem('windyKey',$('wkey').value.trim());$('wkey').value='';alert('Shranjeno')">Shrani</button></div>
@@ -676,7 +681,13 @@
     if (b.dataset.p === "grafi") { renderChart(); if (chart) chart.resize(); }
     if (b.dataset.p === "karta" && window.mapOpen) mapOpen();
   });
-  { const t = localStorage.getItem("tab"), b = t && document.querySelector('.nb[data-p="' + t + '"]'); if (b) b.click(); }
+  { const t = localStorage.getItem("tab"), b = t && document.querySelector('.nb[data-p="' + t + '"]'); if (b && !(document.body.classList.contains("noin") && /^(grafi|dodatno)$/.test(t))) b.click(); }
+  function setIndoor(on) {
+    localStorage.setItem("indoor", on ? "1" : "0");
+    document.body.classList.toggle("noin", !on);
+    if (!on && /^(grafi|dodatno)$/.test(localStorage.getItem("tab") || "")) gotoTab("pregled");
+  }
+  { const on = localStorage.getItem("indoor") !== "0"; document.body.classList.toggle("noin", !on); $("inOn").checked = on; }
   function gotoTab(p) { const b = document.querySelector('.nb[data-p="' + p + '"]'); if (b) { b.click(); window.scrollTo({ top: 0, behavior: "smooth" }); } }
   setInterval(renderAll, 15000);
 
@@ -964,7 +975,7 @@
     $("wxTemp").textContent = fmt(cu.temperature_2m);
     $("wxMood").textContent = info.icon + " " + info.label;
     let line = "občutek " + fmt(cu.apparent_temperature) + " \u00B0C \u2022 vlaga " + Math.round(cu.relative_humidity_2m) + " % \u2022 veter " + Math.round(cu.wind_speed_10m) + " km/h";
-    if (S.temp != null) { const df = S.temp - cu.temperature_2m; line += " \u2022 razlika notri/zunaj " + (df > 0 ? "+" : "") + df.toFixed(1) + " \u00B0C"; }
+    if (S.temp != null && !document.body.classList.contains("noin")) { const df = S.temp - cu.temperature_2m; line += " \u2022 razlika notri/zunaj " + (df > 0 ? "+" : "") + df.toFixed(1) + " \u00B0C"; }
     $("wxLine").textContent = line;
     if (fx.kind !== info.kind || fx.day !== info.day) fxInit(info.kind, info.day);
   }
