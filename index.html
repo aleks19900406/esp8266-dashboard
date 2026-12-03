@@ -127,14 +127,11 @@
     <button class="nb gear" data-p="nastavitve" title="Nastavitve" aria-label="Nastavitve">&#9881;</button>
   </header>
 
-  <section class="hero" id="hero">
-    <canvas id="fx"></canvas>
-    <div class="place" id="heroPlace"></div>
+  <section class="hero" id="inHero">
     <div class="label">Notranja temperatura (bivalni prostor)</div>
     <div class="big"><span id="temp">--</span><small>&deg;C</small></div>
     <div class="sub" id="trend">Trend: ...</div>
     <div class="mood" id="mood">...</div>
-    <div class="wxline" id="wxLine"></div>
   </section>
 
   <nav class="nav" id="nav">
@@ -156,6 +153,14 @@
   <h2>Vreme in napoved
     <span class="acts"><span class="pill" id="wxSrc">Open-Meteo</span></span>
   </h2>
+  <section class="hero" id="hero" style="margin-bottom:12px">
+    <canvas id="fx"></canvas>
+    <div class="place" id="heroPlace"></div>
+    <div class="label">Zunaj</div>
+    <div class="big"><span id="wxTemp">--</span><small>&deg;C</small></div>
+    <div class="mood" id="wxMood">...</div>
+    <div class="wxline" id="wxLine"></div>
+  </section>
   <div class="card">
     <div class="srch">
       <input id="placeIn" placeholder="Poišči kraj (npr. Laško, Celje, Ljubljana)" onkeydown="if(event.key==='Enter')searchPlace()">
@@ -951,16 +956,15 @@
   function wxApply() {
     const d = W.data;
     $("heroPlace").textContent = "\uD83D\uDCCD " + W.place.name;
-    if (!d) {
-      if (S.temp != null) { const th = theme(S.temp); $("hero").style.background = "linear-gradient(135deg," + th[0] + "," + th[1] + ")"; $("mood").textContent = th[2]; }
-      return;
-    }
+    if (S.temp != null) { const th = theme(S.temp); $("inHero").style.background = "linear-gradient(135deg," + th[0] + "," + th[1] + ")"; $("mood").textContent = th[2]; }
+    if (!d) return;
     const cu = d.current, info = wxInfo(cu.weather_code, !!cu.is_day), col = skyColors(info.kind, info.day);
     $("hero").style.background = "linear-gradient(160deg," + col[0] + "," + col[1] + ")";
     document.body.style.setProperty("--sky", "linear-gradient(180deg," + col[0] + "," + col[1] + ")");
-    $("mood").textContent = info.icon + " " + info.label;
-    let line = W.place.name + ": " + fmt(cu.temperature_2m) + " \u00B0C (občutek " + fmt(cu.apparent_temperature) + " \u00B0C) \u2022 vlaga " + Math.round(cu.relative_humidity_2m) + " % \u2022 veter " + Math.round(cu.wind_speed_10m) + " km/h";
-    if (S.temp != null) { const df = S.temp - cu.temperature_2m; line += " \u2022 notri " + (df > 0 ? "+" : "") + df.toFixed(1) + " \u00B0C vs. zunaj"; }
+    $("wxTemp").textContent = fmt(cu.temperature_2m);
+    $("wxMood").textContent = info.icon + " " + info.label;
+    let line = "občutek " + fmt(cu.apparent_temperature) + " \u00B0C \u2022 vlaga " + Math.round(cu.relative_humidity_2m) + " % \u2022 veter " + Math.round(cu.wind_speed_10m) + " km/h";
+    if (S.temp != null) { const df = S.temp - cu.temperature_2m; line += " \u2022 razlika notri/zunaj " + (df > 0 ? "+" : "") + df.toFixed(1) + " \u00B0C"; }
     $("wxLine").textContent = line;
     if (fx.kind !== info.kind || fx.day !== info.day) fxInit(info.kind, info.day);
   }
